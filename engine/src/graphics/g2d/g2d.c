@@ -1088,9 +1088,8 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
     const bool battle_pixel_ui = c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
                                  c->in->screen.screen_id == KJ_SCREEN_BATTLE &&
                                  c->view == NULL && !c->capture;
-    kj_target battle_ui_target;
+    kj_target battle_ui_target = *display_target;
     if (battle_pixel_ui) {
-        battle_ui_target = *display_target;
         battle_ui_target.scale = 1.0f;
         battle_ui_target.offset_x = (display_target->width - 256.0f) * 0.5f;
         battle_ui_target.offset_y = (display_target->height - 192.0f) * 0.5f;
