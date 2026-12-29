@@ -1099,6 +1099,11 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
     restore_2d_state(c, sx0);
     if (f.windows) {
         if (f.objwin && pr->obj_ok && pr->obj[8].count) {
+            if (battle_pixel_ui) {
+                c->target = &battle_ui_target;
+                sx0 = (int)battle_ui_target.offset_x;
+                restore_2d_state(c, sx0);
+            }
             /* Opaque texels of the window OBJs (alpha test) stamp region 3
              * into stencil bits 4-5; no colour writes. WIN1/WIN0 follow
              * and override it, matching DS window priority. */
@@ -1107,6 +1112,11 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             C3D_StencilTest(true, GPU_ALWAYS, 0x30, 0, 0x30);
             C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
             draw_quads(&pr->obj[8]);
+            if (battle_pixel_ui) {
+                c->target = display_target;
+                sx0 = (int)display_target->offset_x;
+                restore_2d_state(c, sx0);
+            }
         }
         kj_g2d_write_windows(c);
         restore_2d_state(c, sx0);
