@@ -13,10 +13,11 @@ typedef struct kj_target {
     C3D_RenderTarget *rt;
     int width;  /* physical framebuffer pixels: 400 top, 320 bottom */
     int height; /* 240 */
-    /* 2D interface projection. Kept at the legacy mapping in every mode:
-     * dialogue, banners and menus must not shrink with the world. */
+    /* Default 2D interface projection. Scene-specific UI may draw through a
+     * local target copy without changing the screen or 3D world projection. */
     float scale;
     float offset_x;
+    float offset_y; /* 2D interface vertical centring; zero for the normal mapping. */
     /* World projection. Authoritative for 3D geometry drawn into this target;
      * task 3 separates it from the physical display and interface mappings. */
     kj_world_view world;
