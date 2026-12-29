@@ -1085,7 +1085,16 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
     const bool bg0_3d = c->engine == 0 && (c->dispcnt & 8u);
     int sx0 = (int)(c->target->offset_x);
     const kj_target *const display_target = c->target;
+    const bool battle_pixel_ui = c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
+                                 c->in->screen.screen_id == KJ_SCREEN_BATTLE &&
+                                 c->view == NULL && !c->capture;
     kj_target battle_ui_target;
+    if (battle_pixel_ui) {
+        battle_ui_target = *display_target;
+        battle_ui_target.scale = 1.0f;
+        battle_ui_target.offset_x = (display_target->width - 256.0f) * 0.5f;
+        battle_ui_target.offset_y = (display_target->height - 192.0f) * 0.5f;
+    }
 
     restore_2d_state(c, sx0);
     if (f.windows) {
@@ -1157,14 +1166,8 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
              * this UI layer at the DS's native 1x scale, centred in the top
              * display. BG3 (terrain), BG0 (3D) and the other OBJ sprites keep
              * the existing widescreen mapping. */
-            const bool battle_pixel_ui = c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
-                                         c->in->screen.screen_id == KJ_SCREEN_BATTLE &&
-                                         c->view == NULL && !c->capture && bg == 1;
-            if (battle_pixel_ui) {
-                battle_ui_target = *display_target;
-                battle_ui_target.scale = 1.0f;
-                battle_ui_target.offset_x = (display_target->width - 256.0f) * 0.5f;
-                battle_ui_target.offset_y = (display_target->height - 192.0f) * 0.5f;
+            const bool battle_pixel_bg = battle_pixel_ui && bg == 1;
+            if (battle_pixel_bg) {
                 c->target = &battle_ui_target;
                 sx0 = (int)battle_ui_target.offset_x;
                 restore_2d_state(c, sx0);
@@ -1214,13 +1217,21 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 draw_layer(&f, bg, &pr->band[bg], false);
                 restore_2d_state(c, sx0);
             }
-            if (battle_pixel_ui) {
+            if (battle_pixel_bg) {
                 c->target = display_target;
                 sx0 = (int)display_target->offset_x;
                 restore_2d_state(c, sx0);
             }
         }
         if (pr->obj_ok) {
+            if (battle_pixel_ui) {
+                /* The OBJ layer is 2D battle artwork: use the same native
+                 * DS canvas as the dialogue HUD. HP boxes retain their
+                 * existing +/-32 px anchors from the battle OBJ layout. */
+                c->target = &battle_ui_target;
+                sx0 = (int)battle_ui_target.offset_x;
+                restore_2d_state(c, sx0);
+            }
             if (c->field_player) {
                 /* One fifth of the interface scale is exactly 1/4 pixel.
                  * A mixed OBJ list keeps its original stencil and depth order. */
@@ -1232,6 +1243,11 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             draw_layer(&f, LAYER_OBJ, &pr->obj[p * 2 + 1], true);
             if (c->field_player) {
                 kj_g2d_set_span_xform(c);
+            }
+            if (battle_pixel_ui) {
+                c->target = display_target;
+                sx0 = (int)display_target->offset_x;
+                restore_2d_state(c, sx0);
             }
         }
     }
