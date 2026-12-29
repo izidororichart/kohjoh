@@ -591,7 +591,15 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
             /* OBJS rows move a sprite by its middle; the wide screen shows
              * DS columns -32..287. OAM itself is never rewritten. */
             if (c->battle_obj_anchors && c->in->mem->oam_wide_dx) {
-                x += c->in->mem->oam_wide_dx[c->engine * 128 + i];
+                const int dx = c->in->mem->oam_wide_dx[c->engine * 128 + i];
+                if (dx != 0 && dx != KJ_OBJ_FIELD_PLAYER) {
+                    /* Keep the existing wide HP-box anchor in physical pixels
+                     * while the OBJ layer switches from legacy 1.25x to the
+                     * centred 1x DS canvas. */
+                    const float old_x = c->target->offset_x + c->target->scale * (x + dx);
+                    const float new_offset = (c->target->width - 256.0f) * 0.5f;
+                    x = (int)lroundf(old_x - new_offset);
+                }
             } else {
                 x += kj_layout_obj_dx(c->rows, c->nrows, x + bw / 2, y + bh / 2);
             }
