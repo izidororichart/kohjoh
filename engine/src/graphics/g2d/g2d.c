@@ -1226,8 +1226,8 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
         if (pr->obj_ok) {
             if (battle_pixel_ui) {
                 /* The OBJ layer is 2D battle artwork: use the same native
-                 * DS canvas as the dialogue HUD. HP boxes retain their
-                 * existing +/-32 px anchors from the battle OBJ layout. */
+                 * DS canvas as the dialogue HUD. HP boxes retain the same
+                 * physical outer-edge positions as the existing wide layout. */
                 c->target = &battle_ui_target;
                 sx0 = (int)battle_ui_target.offset_x;
                 restore_2d_state(c, sx0);
