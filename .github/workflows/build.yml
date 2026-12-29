@@ -75,6 +75,10 @@ jobs:
           python3 tools/game/hgss_game.py --game soulsilver --target 3ds --out "$PWD/build/silver" -j 2
           cp build/gold/pokeheartgold.3dsx build/kohjoh-gold.3dsx
           cp build/silver/pokesoulsilver.3dsx build/kohjoh-silver.3dsx
+      - name: Show compiler diagnostics on failure
+        if: failure()
+        run: |
+          find build -type f -name "g2d_layers.o.log" -print -exec cat {} \\\;
       - name: Publish 3DSX files to GitHub Release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/baseline-pixel-perfect'
         uses: softprops/action-gh-release@v2
