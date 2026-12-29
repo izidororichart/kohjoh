@@ -292,7 +292,7 @@ def make_shim(root):
     (gen / "fx_const.csv").write_text("# stand-in: see tools/game/hgss_nitro.py\n")
     (gen / "gen_fx_const.py").write_text(
         "import shutil, sys\n"
-        f"shutil.copyfile({msys(root / 'lib/include/nitro/fx/fx_const.h')!r}, sys.argv[2])\n")
+        f"shutil.copyfile({posix(root / 'lib/include/nitro/fx/fx_const.h')!r}, sys.argv[2])\n")
 
     # NitroSystem shim for the nitrosystem build and the nitro tests that compile NNS files
     # directly (test_gx3d: g3d/src/gecom.c, test_vram_transfer: gfd/.../gfd_VramTransferManager.c).

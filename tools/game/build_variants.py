@@ -75,10 +75,9 @@ def run_variant(variant: str, game: str, profile: bool, root: Path,
         env["HGSS_PROFILE"] = "on"
     # hgss_game.py is launched with this same interpreter. Native Windows
     # Python needs drive-letter paths (F:/...), while MSYS2 Python needs /f/...
-    path_for_child = nitro.posix if os.name == "nt" and not os.environ.get("MSYSTEM") else nitro.msys
     cmd = [sys.executable, str(TOOLS / "hgss_game.py"),
-           "--root", path_for_child(root), "--target", "3ds",
-           "--out", path_for_child(out), "-j", str(jobs)]
+           "--root", str(root), "--target", "3ds",
+           "--out", str(out), "-j", str(jobs)]
     if game != "heartgold":
         cmd += ["--game", game]
 

@@ -1,0 +1,1207 @@
+[1mdiff --git a/tools/game/hgss_nitro.py b/tools/game/hgss_nitro.py[m
+[1mindex 45a0d3f..56583a9 100644[m
+[1m--- a/tools/game/hgss_nitro.py[m
+[1m+++ b/tools/game/hgss_nitro.py[m
+[36m@@ -1,601 +1,601 @@[m
+[31m-#!/usr/bin/env python3[m
+[31m-"""Build the vendored 3ds_port libraries against HGSS's SDK without editing the vendored Makefiles.[m
+[31m-[m
+[31m-Usage (inside the dev container, after tools/game/bootstrap.py):[m
+[31m-  hgss_nitro.py shim                 create the shim trees and print the nitro make overrides[m
+[31m-  hgss_nitro.py make --target host32 --out /work/out/p1 lib [-k -j8][m
+[31m-                                     run `make -C 3ds_port/nitro` with the overrides[m
+[31m-  hgss_nitro.py make --target host32 --out /work/out/p1 test[m
+[31m-                                     run `test` for pak and nitrosystem (see --subproject)[m
+[31m-  hgss_nitro.py make --target host32 --out /work/out/p1 test --subproject pak[m
+[31m-                                     run `test` for one subproject only[m
+[31m-  hgss_nitro.py list                 print the HGSS source lists that are compiled, and the excluded files[m
+[31m-[m
+[31m-How it works (docs/port-wiring.md): the vendored nitro Makefile compiles `$(SDK)/libraries/<x>.c`[m
+[31m-for each entry of SDK_SRCS. `build/hgss-sdk/libraries/hgss` is a symlink to[m
+[31m-build/upstream/lib/NitroSDK/src, so the list can name HGSS's real files (`hgss/os/os_thread.c`).[m
+[31m-`hgss_compat` (a symlink to hgss/compat/src) adds the port's SDK stand-ins, SDK data and NNS[m
+[31m-data; `hgss_sub` (a symlink to sub/lib/src) feeds the genuine ARM7 sound driver to the[m
+[31m-Makefile's ARM7 rule, which renames its symbols to N7_*. The nitrosystem Makefile compiles[m
+[31m-`$(NNS)/libraries/<x>.c` for each entry of NNS_SRCS: `build/hgss-nns` shims HGSS's flat[m
+[31m-lib/NitroSystem/src (as `hgss_nns/`) plus the two files the nitro tests compile directly[m
+[31m-(`g3d/src/gecom.c`, `gfd/src/VramTransferMan/gfd_VramTransferManager.c`). Headers: a shim[m
+[31m-include dir with only nitro*/nnsys*/cw* from lib/include (its stdarg.h/stddef.h/string.h would[m
+[31m-shadow the system ones), HGSS's flat SDK include dirs, and hgss/compat/include (tracked:[m
+[31m-headers the port includes that HGSS names differently or lacks). Command-line variables[m
+[31m-override the Makefiles' own assignments, so nothing vendored changes.[m
+[31m-"""[m
+[31m-import argparse[m
+[31m-import os[m
+[31m-import re[m
+[31m-import shlex[m
+[31m-import shutil[m
+[31m-import subprocess[m
+[31m-import sys[m
+[31m-from pathlib import Path[m
+[31m-[m
+[31m-REPO = Path(__file__).resolve().parent.parent.parent[m
+[31m-[m
+[31m-# kohjoh: MSYS2 drops TMP/TEMP from the environment a child process inherits;[m
+[31m-# a native-Windows GCC without them tries C:\Windows for its temporaries and[m
+[31m-# fails ("Cannot create temporary file"). Give every child a usable one.[m
+[31m-if os.name == "nt" or os.environ.get("MSYSTEM") or sys.platform in ("msys", "cygwin"):[m
+[31m-    if not os.environ.get("TMP"):[m
+[31m-        _tmp = subprocess.run(["cygpath", "-w", "/tmp"], capture_output=True, text=True).stdout.strip()[m
+[31m-        if _tmp:[m
+[31m-            os.environ["TMP"] = os.environ["TEMP"] = _tmp[m
+[31m-BUILD = REPO / "build"[m
+[31m-[m
+[31m-# HGSS SDK sources the port replaces with its own code (3ds_port/nitro/src), or that make no sense on the[m
+[31m-# port. Matches docs/progress/phase-1.md ("port-replaced") plus the libraries the vendored Makefile documents[m
+[31m-# as not built. os_terminate_arm9.c defines OS_Terminate, which the port owns (port_os.c).[m
+[31m-EXCLUDE_FILES = {[m
+[31m-    "crt0.c", "dgt_hash.c", "dgt_hash2_arm4_small.c",[m
+[31m-    "mi/mi_memory.c", "mi/mi_swap.c", "mi/mi_uncompress.c",[m
+[31m-    "os/os_cache.c", "os/os_tcm.c", "os/os_alarm.c",[m
+[31m-    "os/os_terminate_arm9.c",[m
+[31m-    "wvr.c",[m
+[31m-}[m
+[31m-EXCLUDE_PREFIXES = ("os/os_exception", "os/os_protection", "os/os_reset_", "pxi/", "ctrdg/", "mb/")[m
+[31m-[m
+[31m-# HGSS's genuine ARM7 sound driver (sub/lib/src/). The vendored nitro Makefile compiles these with[m
+[31m-# -DSDK_ARM7 and renames every global to N7_*, which is what port_snd.c calls (N7_SND_Init,[m
+[31m-# NNS_G3dGlb-style renaming for sound). Needs SNDi_DecibelTable from the ARM9 SND_util.c object.[m
+[31m-# snd_arm7_data.c is hgss/compat/src's sound-only subset of sub/asm/sound_card_pad_data.s (the[m
+[31m-# driver's own BSS: SNDi_Work, the sequence cache window, thread/alarm state, tables); it is[m
+[31m-# compiled by the same ARM7 rule so its globals are renamed too.[m
+[31m-ARM7_SOUND_FILES = ([m
+[31m-    "sound_main.c", "sound_command.c", "sound_ex_channel.c", "sound_seq_player.c",[m
+[31m-    "sound_alarm.c", "sound_bank.c", "sound_channel.c", "sound_driver.c",[m
+[31m-    "sound_shared_work.c",[m
+[31m-)[m
+[31m-# ds_sound_tables.c: the two BIOS sound tables (SWIs) and the ARM7 PM control pair[m
+[31m-# the driver calls; the port has neither BIOS nor ARM7 SPI.[m
+[31m-ARM7_COMPAT_FILES = ("snd_arm7_data.c", "ds_sound_tables.c")[m
+[31m-[m
+[31m-# hgss/compat/src files compiled into libnitro.a (weak symbols: a real SDK definition wins).[m
+[31m-# nns_data.c is NNS BSS (no references); nns_tables_gfd.c is the VRAM transfer dispatch table[m
+[31m-# the nitro VRAM-transfer test dispatches through. The remaining NNS tables go to libnitrosystem.a.[m
+[31m-COMPAT_SRCS = ("sdk_data.c", "sdk_standins.c", "nns_data.c", "nns_tables_gfd.c")[m
+[31m-# hgss/compat/src files compiled into libnitrosystem.a (as hgss_nns_compat/).[m
+[31m-NNS_COMPAT_SRCS = ("nns_tables_nns.c",)[m
+[31m-[m
+[31m-SUBPROJECTS = ("pak", "nitro", "nitrosystem")[m
+[31m-[m
+[31m-# test_nitrosystem walks a directory of game files (see 3ds_port/nitrosystem/tests/test_nitrosystem.c):[m
+[31m-# lowercase .nsbmd models (it requires more than 600) and uppercase .NCGR/.NCLR/.NCER/.NANR/.NSCR[m
+[31m-# 2D files. The decompilation's files/ holds a few dozen models, so the fixture pads the count with[m
+[31m-# hard links to one real model. Links, not copies: no extra disk, no game bytes in the repo (build/[m
+[31m-# is git-ignored). nftw with FTW_PHYS skips symlinks, hence hard links.[m
+[31m-NNS_RES_PAD_MODELS = 600[m
+[31m-NNS_RES_2D_EXTS = frozenset({".NCGR", ".NCLR", ".NCER", ".NANR", ".NSCR"})[m
+[31m-[m
+[31m-[m
+[31m-def src_dir(root):[m
+[31m-    return root / "lib" / "NitroSDK" / "src"[m
+[31m-[m
+[31m-[m
+[31m-def sdk_sources(root):[m
+[31m-    base = src_dir(root)[m
+[31m-    keep, drop = [], [][m
+[31m-    for p in sorted(base.rglob("*.c")):[m
+[31m-        rel = p.relative_to(base).as_posix()[m
+[31m-        if rel in EXCLUDE_FILES or rel.startswith(EXCLUDE_PREFIXES):[m
+[31m-            drop.append(rel)[m
+[31m-        else:[m
+[31m-            keep.append(rel)[m
+[31m-    return keep, drop[m
+[31m-[m
+[31m-[m
+[31m-def nns_sources(root):[m
+[31m-    base = root / "lib" / "NitroSystem" / "src"[m
+[31m-    return sorted(p.name for p in base.glob("*.c"))[m
+[31m-[m
+[31m-[m
+[31m-def _abspath(link, target):[m
+[31m-    """The absolute path `target` refers to from `link`'s directory."""[m
+[31m-    link, target = Path(link), Path(target)[m
+[31m-    return target if target.is_absolute() else link.parent / target[m
+[31m-[m
+[31m-[m
+[31m-def posix(path) -> str:[m
+[31m-    """Forward-slash spelling of a path (`C:/...`), for native Windows tools.[m
+[31m-[m
+[31m-    Native devkitARM/3dsxtool binaries accept forward slashes, while no shell[m
+[31m-    sits between this process and them, so backslashes would also work; the[m
+[31m-    forward-slash form is used for consistency. It must NOT cross into msys[m
+[31m-    sh/python (see msys()): their runtime treats `C:/...` as relative.[m
+[31m-    """[m
+[31m-    return Path(path).as_posix()[m
+[31m-[m
+[31m-[m
+[31m-def msys(path) -> str:[m
+[31m-    """msys-absolute spelling of a path (`/c/...`), for values passed to make.[m
+[31m-[m
+[31m-    Every make variable and `-C` directory crosses msys sh, whose runtime[m
+[31m-    eats backslashes as escapes and fails `C:/...` drive paths as relative;[m
+[31m-    only `/c/...` reaches both msys programs (python3, sh scripts) and native[m
+[31m-    ones (msys converts back to `C:\\...` for non-msys executables).[m
+[31m-    """[m
+[31m-    text = Path(path).as_posix()[m
+[31m-    match = re.match(r"^([A-Za-z]):/(.*)$", text)[m
+[31m-    return f"/{match.group(1).lower()}/{match.group(2)}" if match else text[m
+[31m-[m
+[31m-[m
+[31m-def _is_msys() -> bool:[m
+[31m-    """True under MSYS2/Cygwin, whose Python is a POSIX build.[m
+[31m-[m
+[31m-    Its path handling is why this module is careful: it cannot be asked for a[m
+[31m-    real Windows symlink (``symlink_to`` silently copies), and it spells one[m
+[31m-    directory two ways (``/c/...`` and ``/home/<user>/...``).[m
+[31m-    """[m
+[31m-    return bool(sys.platform in ("msys", "cygwin") or os.environ.get("MSYSTEM"))[m
+[31m-[m
+[31m-[m
+[31m-def _win(path) -> str:[m
+[31m-    """Windows spelling of `path` (``C:\\...``), for comparisons and native tools.[m
+[31m-[m
+[31m-    MSYS2 mounts the same directory at ``/c/...`` and ``/home/<user>/...``, and[m
+[31m-    ``Path.resolve`` returns whichever spelling it started from, so two paths[m
+[31m-    that reach the same place can compare unequal. ``cygpath -w`` maps both to[m
+[31m-    one form.[m
+[31m-    """[m
+[31m-    text = str(path)[m
+[31m-    if _is_msys():[m
+[31m-        out = subprocess.run(["cygpath", "-w", text], capture_output=True, text=True)[m
+[31m-        if out.returncode == 0 and out.stdout.strip():[m
+[31m-            return out.stdout.strip()[m
+[31m-    return Path(text).as_posix()[m
+[31m-[m
+[31m-[m
+[31m-def _same_path(a, b) -> bool:[m
+[31m-    """True when `a` and `b` resolve to the same file or directory."""[m
+[31m-    try:[m
+[31m-        ra, rb = Path(a).resolve(), Path(b).resolve()[m
+[31m-    except OSError:[m
+[31m-        return False[m
+[31m-    if ra == rb:[m
+[31m-        return True[m
+[31m-    return _is_msys() and _win(ra).lower() == _win(rb).lower()[m
+[31m-[m
+[31m-[m
+[31m-def _is_under(path, directory) -> bool:[m
+[31m-    """True when `path` is `directory` or lies inside it."""[m
+[31m-    try:[m
+[31m-        p, d = Path(path).resolve(), Path(directory).resolve()[m
+[31m-    except OSError:[m
+[31m-        return False[m
+[31m-    if _is_msys():[m
+[31m-        a = _win(p).lower().replace("/", "\\")[m
+[31m-        b = _win(d).lower().replace("/", "\\")[m
+[31m-        return a == b or a.startswith(b.rstrip("\\") + "\\")[m
+[31m-    try:[m
+[31m-        p.relative_to(d)[m
+[31m-        return True[m
+[31m-    except ValueError:[m
+[31m-        return False[m
+[31m-[m
+[31m-[m
+[31m-def link_points_to(link, target) -> bool:[m
+[31m-    """True when `link` already reaches `target`.[m
+[31m-[m
+[31m-    Follows symlinks and Windows directory junctions alike, so a tree built[m
+[31m-    with the junction fallback below still counts as up to date.[m
+[31m-    """[m
+[31m-    try:[m
+[31m-        return _same_path(link, _abspath(link, target))[m
+[31m-    except OSError:[m
+[31m-        return False[m
+[31m-[m
+[31m-[m
+[31m-def create_link(link, target):[m
+[31m-    """Create `link` pointing at `target`, without needing admin rights.[m
+[31m-[m
+[31m-    Plain symlinks first; on Windows without the symlink privilege this falls[m
+[31m-    back to a directory junction (for directories, removable with unlink) or[m
+[31m-    a hard link / copy (for files). Idempotent: a link that already reaches[m
+[31m-    `target` is left alone.[m
+[31m-    """[m
+[31m-    link, target = Path(link), Path(target)[m
+[31m-    if link_points_to(link, target):[m
+[31m-        return[m
+[31m-    # MSYS2 Python "symlinks" by copying: never let it, use a junction/hard link.[m
+[31m-    if not _is_msys():[m
+[31m-        try:[m
+[31m-            link.symlink_to(target)[m
+[31m-            return[m
+[31m-        except OSError:[m
+[31m-            pass[m
+[31m-    real = _abspath(link, target)[m
+[31m-    if real.is_dir():[m
+[31m-        # MSYS converts a leading "/x" argument into a path; "//x" passes "/x".[m
+[31m-        if _is_msys():[m
+[31m-            cmd = ["/c/Windows/System32/cmd.exe", "//c", "mklink", "//J",[m
+[31m-                   _win(link), _win(real)][m
+[31m-        else:[m
+[31m-            cmd = ["cmd", "/c", "mklink", "/J", str(link), str(real)][m
+[31m-        proc = subprocess.run(cmd, capture_output=True, text=True)[m
+[31m-        if proc.returncode == 0 and not link.exists():[m
+[31m-            raise OSError(f"mklink /J {link}: no junction created: {proc.stdout}{proc.stderr}")[m
+[31m-        if proc.returncode != 0:[m
+[31m-            raise OSError(f"mklink /J {link} {real}: {proc.stdout}{proc.stderr}")[m
+[31m-    else:[m
+[31m-        try:[m
+[31m-            os.link(real, link)[m
+[31m-        except OSError:[m
+[31m-            shutil.copy2(real, link)[m
+[31m-[m
+[31m-[m
+[31m-def _link(link, target):[m
+[31m-    link = Path(link)[m
+[31m-    target = Path(target)[m
+[31m-    link.parent.mkdir(parents=True, exist_ok=True)[m
+[31m-    if link_points_to(link, target):[m
+[31m-        return[m
+[31m-    if link.is_symlink():[m
+[31m-        # A junction reports is_symlink() True under MSYS2 Python; unlink[m
+[31m-        # removes the link itself, never the tree it points at.[m
+[31m-        link.unlink()[m
+[31m-    elif link.exists():[m
+[31m-        try:[m
+[31m-            os.readlink(link)[m
+[31m-        except OSError:[m
+[31m-            # Not a link: under MSYS2, symlink_to() silently *copies*, so a[m
+[31m-            # real directory inside build/ is a stale copy made by an earlier[m
+[31m-            # run. Replace it; outside build/, keep it as before.[m
+[31m-            if _is_under(link, BUILD):[m
+[31m-                if link.is_dir():[m
+[31m-                    shutil.rmtree(link)[m
+[31m-                else:[m
+[31m-                    link.unlink()[m
+[31m-                create_link(link, target)[m
+[31m-            return[m
+[31m-        link.unlink()[m
+[31m-    if not link.exists():[m
+[31m-        create_link(link, target)[m
+[31m-[m
+[31m-[m
+[31m-def make_shim(root):[m
+[31m-    sdk = BUILD / "hgss-sdk"[m
+[31m-    inc = sdk / "include"[m
+[31m-    (sdk / "libraries").mkdir(parents=True, exist_ok=True)[m
+[31m-    inc.mkdir(exist_ok=True)[m
+[31m-    _link(sdk / "libraries" / "hgss", src_dir(root))[m
+[31m-    _link(sdk / "libraries" / "hgss_compat", REPO / "src" / "compat" / "hgss" / "src")[m
+[31m-    _link(sdk / "libraries" / "hgss_sub", root / "sub" / "lib" / "src")[m
+[31m-    for n in ("nitro", "nitro.h", "nnsys", "nnsys.h", "cw", "cw.h", "MSL.h", "MSL_C", "ansi_params.h", "size_t.h"):[m
+[31m-        _link(inc / n, root / "lib" / "include" / n)[m
+[31m-    gen = sdk / "gen" / "nitro" / "fx"[m
+[31m-    gen.mkdir(parents=True, exist_ok=True)[m
+[31m-    # The vendored rule runs `python3 gen_fx_const.py CSV OUT`; HGSS's generator is a C tool and bootstrap.py has[m
+[31m-    # already produced lib/include/nitro/fx/fx_const.h, so the stand-in copies it.[m
+[31m-    (gen / "fx_const.csv").write_text("# stand-in: see tools/game/hgss_nitro.py\n")[m
+[31m-    (gen / "gen_fx_const.py").write_text([m
+[31m-        "import shutil, sys\n"[m
+[31m-        f"shutil.copyfile({msys(root / 'lib/include/nitro/fx/fx_const.h')!r}, sys.argv[2])\n")[m
+[31m-[m
+[31m-    # NitroSystem shim for the nitrosystem build and the nitro tests that compile NNS files[m
+[31m-    # directly (test_gx3d: g3d/src/gecom.c, test_vram_transfer: gfd/.../gfd_VramTransferManager.c).[m
+[31m-    # HGSS's NNS sources are flat (lib/NitroSystem/src/g3d_*.c, ...); the shim exposes them as[m
+[31m-    # hgss_nns/ and the two direct-compile files at their Platinum paths. Include is filtered to[m
+[31m-    # nnsys*, mirroring the SDK shim (nitro headers come from SDK_INCLUDES instead).[m
+[31m-    nns = BUILD / "hgss-nns"[m
+[31m-    ninc = nns / "include"[m
+[31m-    (nns / "libraries").mkdir(parents=True, exist_ok=True)[m
+[31m-    ninc.mkdir(exist_ok=True)[m
+[31m-    _link(nns / "libraries" / "hgss_nns", root / "lib" / "NitroSystem" / "src")[m
+[31m-    _link(nns / "libraries" / "hgss_nns_compat", REPO / "src" / "compat" / "hgss" / "src")[m
+[31m-    _link(nns / "libraries" / "g3d" / "src" / "gecom.c",[m
+[31m-          root / "lib" / "NitroSystem" / "src" / "g3d_gecom.c")[m
+[31m-    _link(nns / "libraries" / "gfd" / "src" / "VramTransferMan" / "gfd_VramTransferManager.c",[m
+[31m-          root / "lib" / "NitroSystem" / "src" / "gfd_vram_transfer_manager.c")[m
+[31m-    _link(ninc / "nnsys", root / "lib" / "include" / "nnsys")[m
+[31m-    _link(ninc / "nnsys.h", root / "lib" / "include" / "nnsys.h")[m
+[31m-    return sdk, nns[m
+[31m-[m
+[31m-[m
+[31m-def sdk_includes(root, sdk, nitro, gen, msys_paths=False):[m
+[31m-    conv = msys if msys_paths else posix[m
+[31m-    nitro, gen, sdk, root = conv(nitro), conv(gen), conv(sdk), conv(root)[m
+[31m-    repo = conv(REPO)[m
+[31m-    return [f"-I{nitro}/include", f"-I{gen}", f"-I{repo}/src/compat/hgss/include",[m
+[31m-            f"-I{sdk}/include",[m
+[31m-            # the decomp's own order puts the game's include/ before the SDK dirs: several SDK files[m
+[31m-            # `#include "global.h"` and must get the game's, not include-pokediamond's[m
+[31m-            f"-I{root}/include", f"-I{root}/include/library",[m
+[31m-            # sub/ headers (ARM7 sound sources): quoted "OS_*.h" must keep resolving to the flat[m
+[31m-            # NitroSDK headers, and none of sub/include's names collide with them.[m
+[31m-            *[f"-I{root}/lib/NitroSDK/{d}" for d in ("include", "include-mw", "include-pokediamond")],[m
+[31m-            *[f"-I{root}/sub/{d}" for d in ("include", "lib/include")],[m
+[31m-            # The vendored third_party/stb_image.h (used by port_wideart.c) calls assert() but[m
+[31m-            # includes no <assert.h>. Force HGSS's MSL header in by absolute path: <assert.h>[m
+[31m-            # would resolve to the game's include/assert.h, which defines only GF_ASSERT.[m
+[31m-            "-include", f"{root}/lib/include/assert.h",[m
+[31m-            # The vendored port sources also call C99 math without <math.h>; an implicit[m
+[31m-            # declaration truncates a double return through int and leaves `isfinite`[m
+[31m-            # undefined at link. hgss/compat/include/hgss_port_math.h declares the surface[m
+[31m-            # with the standard prototypes (the system header is shadowed by the SDK's).[m
+[31m-            "-include", f"{repo}/src/compat/hgss/include/hgss_port_math.h"] + profile_defines()[m
+[31m-[m
+[31m-[m
+[31m-PROFILE_OFF_DEFINE = "-DHGSS_PROFILE_OFF"[m
+[31m-[m
+[31m-[m
+[31m-def profile_defines():[m
+[31m-    """Build switches that must reach the vendored libraries as well as the app.[m
+[31m-[m
+[31m-    HGSS_PROFILE=off compiles the OFF build for timing claims (see[m
+[31m-    PICA200-INSTRUMENTATION.md §B): the 2D tick reads and the geometry[m
+[31m-    diagnostics disappear. The vendored Makefiles take their defines from[m
+[31m-    common.mk, so the switch travels with the include flags (which the[m
+[31m-    Makefiles append after PORT_CFLAGS); tools/game/hgss_target.py adds the[m
+[31m-    same define to the app objects. Both builds otherwise share every flag.[m
+[31m-    """[m
+[31m-    return [] if os.environ.get("HGSS_PROFILE") == "on" else [PROFILE_OFF_DEFINE][m
+[31m-[m
+[31m-[m
+[31m-def _make_out(subproject, out):[m
+[31m-    """OUT= spelling for `make -C 3ds_port/<subproject>`.[m
+[31m-[m
+[31m-    The vendored test recipes run binaries as `./$(TEST_BIN)`, so an absolute OUT=[m
+[31m-    makes every test invocation `.//work/out/...`, which never executes. Pass OUT[m
+[31m-    relative to the subproject directory instead; it names the same directory.[m
+[31m-    GEN/LIBNITRO keep their absolute spellings (used only as paths, never after `./`).[m
+[31m-    """[m
+[31m-    if out is None:[m
+[31m-        return None[m
+[31m-    return Path(os.path.relpath(out, REPO / "engine" / "src" / "compat" / subproject)).as_posix()[m
+[31m-[m
+[31m-[m
+[31m-def nitro_overrides(root, target, out=None, subdir="nitro"):[m
+[31m-    sdk, nns = make_shim(root)[m
+[31m-    keep, _ = sdk_sources(root)[m
+[31m-    nitro = REPO / "engine" / "src" / "compat" / "nitro"[m
+[31m-    gen = msys(Path(out) / "gen") if out else msys(nitro / "build" / target / "gen")[m
+[31m-    extra = [f"OUT={_make_out(subdir, out)}", f"GEN={msys(Path(out) / 'gen')}"] if out else [][m
+[31m-    return extra + [f"SDK={msys(sdk)}",[m
+[31m-            "SDK_SRCS=" + " ".join(["hgss/" + k for k in keep][m
+[31m-                                   + ["hgss_compat/" + c for c in COMPAT_SRCS]),[m
+[31m-            "ARM7_SOUND_SRCS=" + " ".join(["hgss_sub/" + f for f in ARM7_SOUND_FILES][m
+[31m-                                          + ["hgss_compat/" + f for f in ARM7_COMPAT_FILES]),[m
+[31m-            "SDK_INCLUDES=" + " ".join(sdk_includes(root, sdk, nitro, gen, msys_paths=True)),[m
+[31m-            f"NNS={msys(nns)}", f"NNS_INCLUDES=-I{msys(nns)}/include"][m
+[31m-[m
+[31m-[m
+[31m-def write_nns_all_headers(out_gen, root, nns):[m
+[31m-    """Pre-generate the NitroSystem header-unity file so the vendored rule stays up to date.[m
+[31m-[m
+[31m-    3ds_port/nitrosystem's Makefile builds $(GEN)/nns_all_headers.c with tools/nns_inline_symbols.py,[m
+[31m-    which hardcodes build/NitroSystem (Platinum's meson subproject layout). For HGSS that tree has no[m
+[31m-    include/ dir and the script would fail, so mirror it here over the shim: <nitro.h> plus every[m
+[31m-    nnsys header, as quoted paths relative to the generated file. Rewritten only on change (then[m
+[31m-    touched), exactly like the script, so make never reruns it mid-build.[m
+[31m-    """[m
+[31m-    inc = Path(nns) / "include" / "nnsys"[m
+[31m-    found = sorted(inc.rglob("*.h")) if inc.is_dir() else [][m
+[31m-    found = [p for p in found[m
+[31m-             if "mcs" not in p.relative_to(nns).parts[m
+[31m-             and p.name != "mcs.h" and "win32" not in p.name][m
+[31m-    base = Path(out_gen).resolve()[m
+[31m-    lines = ["/* Generated by tools/game/hgss_nitro.py: every HGSS NitroSystem header. "[m
+[31m-             "Mirrors tools/nns_inline_symbols.py. */",[m
+[31m-             "#include <nitro.h>"][m
+[31m-    lines += [f'#include "{Path(os.path.relpath(p, base)).as_posix()}"' for p in found][m
+[31m-    text = "\n".join(lines) + "\n"[m
+[31m-    dest = Path(out_gen) / "nns_all_headers.c"[m
+[31m-    dest.parent.mkdir(parents=True, exist_ok=True)[m
+[31m-    if not dest.is_file() or dest.read_text() != text:[m
+[31m-        dest.write_text(text)[m
+[31m-    else:[m
+[31m-        os.utime(dest)[m
+[31m-[m
+[31m-[m
+[31m-def _write_nm_wrapper(out, target):[m
+[31m-    """An nm wrapper for the NitroSystem weaken pass, and its path.[m
+[31m-[m
+[31m-    The vendored rule builds `nns_inline.syms` with[m
+[31m-[m
+[31m-        $(NM) -g --defined-only nns_all_headers.o |[m
+[31m-            awk '$2 == "T" { print $3 }' > $@.new[m
+[31m-[m
+[31m-    and every NNS object is then passed through[m
+[31m-[m
+[31m-        objcopy --weaken-symbols=$(NNS_INLINE_SYMS) $@[m
+[31m-[m
+[31m-    HGSS's nnsys headers define every inline function as `static inline`, so[m
+[31m-    the unity object has no exported `T` symbols and the list is legitimately[m
+[31m-    empty. binutils 2.42's objcopy exits 1 on an empty --weaken-symbols file[m
+[31m-    (with no message), which failed the build. Append one name that no object[m
+[31m-    defines: objcopy ignores names it cannot find, and the list is private to[m
+[31m-    --out. Everything else is passed through to the real nm so the wrapper[m
+[31m-    keeps working for the 3DS toolchain.[m
+[31m-    """[m
+[31m-    base = Path(out) if out else BUILD / "hgss-nns"[m
+[31m-    base.mkdir(parents=True, exist_ok=True)[m
+[31m-    wrapper = base / "nm-for-weaken.sh"[m
+[31m-    devkitarm = os.environ.get("DEVKITARM")[m
+[31m-    if target == "3ds" and devkitarm:[m
+[31m-        real = f"{msys(devkitarm)}/bin/arm-none-eabi-nm"[m
+[31m-    else:[m
+[31m-        real = os.environ.get("NM", "nm")[m
+[31m-    wrapper.write_text([m
+[31m-        "#!/bin/sh\n"[m
+[31m-        "# Generated by tools/game/hgss_nitro.py: see _write_nm_wrapper().\n"[m
+[31m-        f"REAL_NM={shlex.quote(real)}\n"[m
+[31m-        'case "$*" in\n'[m
+[31m-        "  *nns_all_headers.o*)\n"[m
+[31m-        '    "$REAL_NM" "$@"\n'[m
+[31m-        '    echo "00000000 T hgss_nns_no_inline_symbols"\n'[m
+[31m-        "    ;;\n"[m
+[31m-        "  *)\n"[m
+[31m-        '    exec "$REAL_NM" "$@"\n'[m
+[31m-        "    ;;\n"[m
+[31m-        "esac\n"[m
+[31m-    )[m
+[31m-    wrapper.chmod(0o755)[m
+[31m-    return wrapper[m
+[31m-[m
+[31m-[m
+[31m-def nitrosystem_overrides(root, target, out=None):[m
+[31m-    sdk, nns = make_shim(root)[m
+[31m-    nitrosystem = REPO / "engine" / "src" / "compat" / "nitrosystem"[m
+[31m-    gen_path = Path(out) / "gen" if out else nitrosystem / "build" / target / "gen"[m
+[31m-    gen = msys(gen_path)[m
+[31m-    write_nns_all_headers(gen_path, root, nns)[m
+[31m-    ov = nitro_overrides(root, target, out, subdir="nitrosystem")[m
+[31m-    nns_srcs = (["hgss_nns/" + n for n in nns_sources(root)][m
+[31m-                + ["hgss_nns_compat/" + c for c in NNS_COMPAT_SRCS])[m
+[31m-    extra = [][m
+[31m-    if out:[m
+[31m-        # common.mk hardcodes this under 3ds_port/nitrosystem/build/<target>;[m
+[31m-        # keep it inside --out so two builds never share it (both the unity[m
+[31m-        # object and this file are regenerated on every run).[m
+[31m-        Path(gen_path).mkdir(parents=True, exist_ok=True)[m
+[31m-        extra += [f"NNS_INLINE_SYMS={msys(gen_path / 'nns_inline.syms')}",[m
+[31m-                  f"LIBNITRO={msys(Path(out) / 'libnitro.a')}"][m
+[31m-    extra.append(f"NM={msys(_write_nm_wrapper(out, target))}")[m
+[31m-    return ov + ["NNS_SRCS=" + " ".join(nns_srcs)] + extra[m
+[31m-[m
+[31m-[m
+[31m-def _hardlink(src, dst):[m
+[31m-    dst = Path(dst)[m
+[31m-    if dst.exists():[m
+[31m-        try:[m
+[31m-            if dst.samefile(src):[m
+[31m-                return[m
+[31m-        except OSError:[m
+[31m-            pass[m
+[31m-        dst.unlink()[m
+[31m-    dst.parent.mkdir(parents=True, exist_ok=True)[m
+[31m-    try:[m
+[31m-        os.link(src, dst)[m
+[31m-    except OSError:[m
+[31m-        shutil.copy2(src, dst)[m
+[31m-[m
+[31m-[m
+[31m-def ensure_nns_res(root):[m
+[31m-    """Build the game-file fixture test_nitrosystem walks (hard links, no copies)."""[m
+[31m-    src_files = Path(root) / "files"[m
+[31m-    res = BUILD / "hgss-res"[m
+[31m-    res.mkdir(parents=True, exist_ok=True)[m
+[31m-    if not src_files.is_dir():[m
+[31m-        sys.exit(f"{src_files} not found; run tools/game/bootstrap.py first")[m
+[31m-    for p in sorted(src_files.rglob("*")):[m
+[31m-        if not p.is_file():[m
+[31m-            continue[m
+[31m-        if p.suffix in NNS_RES_2D_EXTS or p.suffix == ".nsbmd":[m
+[31m-            _hardlink(p, res / p.relative_to(src_files))[m
+[31m-        elif p.suffix == ".NSBMD":[m
+[31m-            _hardlink(p, res / "extra" / (p.stem + ".nsbmd"))[m
+[31m-    seeds = sorted(src_files.rglob("*.nsbmd"))[m
+[31m-    if not seeds:[m
+[31m-        sys.exit(f"no .nsbmd model in {src_files}")[m
+[31m-    pad = res / "pad"[m
+[31m-    pad.mkdir(exist_ok=True)[m
+[31m-    for i in range(NNS_RES_PAD_MODELS):[m
+[31m-        _hardlink(seeds[0], pad / f"model_{i:04d}.nsbmd")[m
+[31m-    return res[m
+[31m-[m
+[31m-[m
+[31m-def run_make(subdir, target, variables, goals):[m
+[31m-    # The vendored recipes interpolate $(DEVKITARM)/bin/... and[m
+[31m-    # $(DEVKITPRO)/... into shell commands, so both must arrive in msys form:[m
+[31m-    # a Windows `C:\...` spelling inherited from the environment would eat its[m
+[31m-    # backslashes in sh. Command-line assignments beat the environment and the[m
+[31m-    # Makefiles' own `/opt/devkitpro` defaults alike.[m
+[31m-    root = Path(os.environ.get("DEVKITPRO", "/opt/devkitpro"))[m
+[31m-    arm = Path(os.environ.get("DEVKITARM", str(root / "devkitARM")))[m
+[31m-    cmd = ["make", "-C", msys(subdir), f"TARGET={target}",[m
+[31m-           f"DEVKITPRO={msys(root)}", f"DEVKITARM={msys(arm)}",[m
+[31m-           *variables, *goals][m
+[31m-    print("+ " + " ".join(cmd), flush=True)[m
+[31m-    return subprocess.call(cmd)[m
+[31m-[m
+[31m-[m
+[31m-def run_nitrosystem_test(root, target, out):[m
+[31m-    ov = nitrosystem_overrides(root, target, out)[m
+[31m-    # The binary path doubled as a make goal must use the same OUT spelling the overrides pass[m
+[31m-    # (relative to the subproject dir: the vendored recipes run ./$(TEST_BIN)).[m
+[31m-    goal = (_make_out("nitrosystem", out) + "/test_nitrosystem") if out else \[m
+[31m-        str(REPO / "engine" / "src" / "compat" / "nitrosystem" / "build" / target / "test_nitrosystem")[m
+[31m-    rc = run_make(REPO / "engine" / "src" / "compat" / "nitrosystem", target, ov, [goal])[m
+[31m-    if rc:[m
+[31m-        return rc[m
+[31m-    res = ensure_nns_res(root)[m
+[31m-    test_bin = f"{out}/test_nitrosystem" if out else goal[m
+[31m-    print(f"+ {test_bin} {res}", flush=True)[m
+[31m-    return subprocess.call([test_bin, str(res)])[m
+[31m-[m
+[31m-[m
+[31m-def main(argv=None):[m
+[31m-    ap = argparse.ArgumentParser()[m
+[31m-    ap.add_argument("cmd", choices=["shim", "make", "list"])[m
+[31m-    ap.add_argument("--root", default=str(BUILD / "upstream"))[m
+[31m-    ap.add_argument("--target", default="host32")[m
+[31m-    ap.add_argument("--out", help="private output dir (absolute) so parallel builds do not share build/<target>")[m
+[31m-    ap.add_argument("--subproject", choices=[*SUBPROJECTS, "all"], default=None,[m
+[31m-                    help="which vendored library to build (default: nitro, or pak and nitrosystem for goal 'test')")[m
+[31m-    a, extra = ap.parse_known_args(argv)[m
+[31m-    a.args = [x for x in extra if x != "--"][m
+[31m-    root = Path(a.root).resolve()[m
+[31m-    if a.cmd == "list":[m
+[31m-        keep, drop = sdk_sources(root)[m
+[31m-        print(f"{len(keep)} compiled, {len(drop)} excluded\nexcluded: " + " ".join(drop))[m
+[31m-        print(f"arm7 sound: {len(ARM7_SOUND_FILES) + len(ARM7_COMPAT_FILES)} files\n"[m
+[31m-              + " ".join("hgss_sub/" + f for f in ARM7_SOUND_FILES)[m
+[31m-              + " " + " ".join("hgss_compat/" + f for f in ARM7_COMPAT_FILES))[m
+[31m-        print(f"nitrosystem: {len(nns_sources(root))} files (hgss_nns/)")[m
+[31m-        print(f"compat: {' '.join('hgss_compat/' + c for c in COMPAT_SRCS)}")[m
+[31m-        return 0[m
+[31m-    if a.cmd == "shim":[m
+[31m-        print("\n".join(nitro_overrides(root, a.target, a.out)))[m
+[31m-        return 0[m
+[31m-    sub = a.subproject[m
+[31m-    if sub is None:[m
+[31m-        sub = "all" if a.args == ["test"] else "nitro"[m
+[31m-    subs = list(SUBPROJECTS) if sub == "all" else [sub][m
+[31m-    if sub == "all" and a.args == ["test"]:[m
+[31m-        subs.remove("nitro")  # Its tests are pndse's own host tests.[m
+[31m-    out = a.out[m
+[31m-    rc = 0[m
+[31m-    for s in subs:[m
+[31m-        if s == "pak":[m
+[31m-            pak_out = f"{out}/pak" if out else None[m
+[31m-            variables = [f"OUT={_make_out('pak', pak_out)}"] if pak_out else [][m
+[31m-            rc = run_make(REPO / "engine" / "src" / "compat" / "pak", a.target, variables, a.args or ["test"])[m
+[31m-        elif s == "nitro":[m
+[31m-            rc = run_make(REPO / "engine" / "src" / "compat" / "nitro", a.target,[m
+[31m-                          nitro_overrides(root, a.target, out), a.args or ["lib"])[m
+[31m-        elif s == "nitrosystem":[m
+[31m-            if (a.args or ["test"]) == ["test"]:[m
+[31m-                rc = run_nitrosystem_test(root, a.target, out)[m
+[31m-            else:[m
+[31m-                rc = run_make(REPO / "engine" / "src" / "compat" / "nitrosystem", a.target,[m
+[31m-                              nitrosystem_overrides(root, a.target, out), a.args)[m
+[31m-        if rc:[m
+[31m-            return rc[m
+[31m-    return rc[m
+[31m-[m
+[31m-[m
+[31m-if __name__ == "__main__":[m
+[31m-    sys.exit(main())[m
+[32m+[m[32m#!/usr/bin/env python3[m[41m[m
+[32m+[m[32m"""Build the vendored 3ds_port libraries against HGSS's SDK without editing the vendored Makefiles.[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mUsage (inside the dev container, after tools/game/bootstrap.py):[m[41m[m
+[32m+[m[32m  hgss_nitro.py shim                 create the shim trees and print the nitro make overrides[m[41m[m
+[32m+[m[32m  hgss_nitro.py make --target host32 --out /work/out/p1 lib [-k -j8][m[41m[m
+[32m+[m[32m                                     run `make -C 3ds_port/nitro` with the overrides[m[41m[m
+[32m+[m[32m  hgss_nitro.py make --target host32 --out /work/out/p1 test[m[41m[m
+[32m+[m[32m                                     run `test` for pak and nitrosystem (see --subproject)[m[41m[m
+[32m+[m[32m  hgss_nitro.py make --target host32 --out /work/out/p1 test --subproject pak[m[41m[m
+[32m+[m[32m                                     run `test` for one subproject only[m[41m[m
+[32m+[m[32m  hgss_nitro.py list                 print the HGSS source lists that are compiled, and the excluded files[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mHow it works (docs/port-wiring.md): the vendored nitro Makefile compiles `$(SDK)/libraries/<x>.c`[m[41m[m
+[32m+[m[32mfor each entry of SDK_SRCS. `build/hgss-sdk/libraries/hgss` is a symlink to[m[41m[m
+[32m+[m[32mbuild/upstream/lib/NitroSDK/src, so the list can name HGSS's real files (`hgss/os/os_thread.c`).[m[41m[m
+[32m+[m[32m`hgss_compat` (a symlink to hgss/compat/src) adds the port's SDK stand-ins, SDK data and NNS[m[41m[m
+[32m+[m[32mdata; `hgss_sub` (a symlink to sub/lib/src) feeds the genuine ARM7 sound driver to the[m[41m[m
+[32m+[m[32mMakefile's ARM7 rule, which renames its symbols to N7_*. The nitrosystem Makefile compiles[m[41m[m
+[32m+[m[32m`$(NNS)/libraries/<x>.c` for each entry of NNS_SRCS: `build/hgss-nns` shims HGSS's flat[m[41m[m
+[32m+[m[32mlib/NitroSystem/src (as `hgss_nns/`) plus the two files the nitro tests compile directly[m[41m[m
+[32m+[m[32m(`g3d/src/gecom.c`, `gfd/src/VramTransferMan/gfd_VramTransferManager.c`). Headers: a shim[m[41m[m
+[32m+[m[32minclude dir with only nitro*/nnsys*/cw* from lib/include (its stdarg.h/stddef.h/string.h would[m[41m[m
+[32m+[m[32mshadow the system ones), HGSS's flat SDK include dirs, and hgss/compat/include (tracked:[m[41m[m
+[32m+[m[32mheaders the port includes that HGSS names differently or lacks). Command-line variables[m[41m[m
+[32m+[m[32moverride the Makefiles' own assignments, so nothing vendored changes.[m[41m[m
+[32m+[m[32m"""[m[41m[m
+[32m+[m[32mimport argparse[m[41m[m
+[32m+[m[32mimport os[m[41m[m
+[32m+[m[32mimport re[m[41m[m
+[32m+[m[32mimport shlex[m[41m[m
+[32m+[m[32mimport shutil[m[41m[m
+[32m+[m[32mimport subprocess[m[41m[m
+[32m+[m[32mimport sys[m[41m[m
+[32m+[m[32mfrom pathlib import Path[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mREPO = Path(__file__).resolve().parent.parent.parent[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m# kohjoh: MSYS2 drops TMP/TEMP from the environment a child process inherits;[m[41m[m
+[32m+[m[32m# a native-Windows GCC without them tries C:\Windows for its temporaries and[m[41m[m
+[32m+[m[32m# fails ("Cannot create temporary file"). Give every child a usable one.[m[41m[m
+[32m+[m[32mif os.name == "nt" or os.environ.get("MSYSTEM") or sys.platform in ("msys", "cygwin"):[m[41m[m
+[32m+[m[32m    if not os.environ.get("TMP"):[m[41m[m
+[32m+[m[32m        _tmp = subprocess.run(["cygpath", "-w", "/tmp"], capture_output=True, text=True).stdout.strip()[m[41m[m
+[32m+[m[32m        if _tmp:[m[41m[m
+[32m+[m[32m            os.environ["TMP"] = os.environ["TEMP"] = _tmp[m[41m[m
+[32m+[m[32mBUILD = REPO / "build"[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m# HGSS SDK sources the port replaces with its own code (3ds_port/nitro/src), or that make no sense on the[m[41m[m
+[32m+[m[32m# port. Matches docs/progress/phase-1.md ("port-replaced") plus the libraries the vendored Makefile documents[m[41m[m
+[32m+[m[32m# as not built. os_terminate_arm9.c defines OS_Terminate, which the port owns (port_os.c).[m[41m[m
+[32m+[m[32mEXCLUDE_FILES = {[m[41m[m
+[32m+[m[32m    "crt0.c", "dgt_hash.c", "dgt_hash2_arm4_small.c",[m[41m[m
+[32m+[m[32m    "mi/mi_memory.c", "mi/mi_swap.c", "mi/mi_uncompress.c",[m[41m[m
+[32m+[m[32m    "os/os_cache.c", "os/os_tcm.c", "os/os_alarm.c",[m[41m[m
+[32m+[m[32m    "os/os_terminate_arm9.c",[m[41m[m
+[32m+[m[32m    "wvr.c",[m[41m[m
+[32m+[m[32m}[m[41m[m
+[32m+[m[32mEXCLUDE_PREFIXES = ("os/os_exception", "os/os_protection", "os/os_reset_", "pxi/", "ctrdg/", "mb/")[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m# HGSS's genuine ARM7 sound driver (sub/lib/src/). The vendored nitro Makefile compiles these with[m[41m[m
+[32m+[m[32m# -DSDK_ARM7 and renames every global to N7_*, which is what port_snd.c calls (N7_SND_Init,[m[41m[m
+[32m+[m[32m# NNS_G3dGlb-style renaming for sound). Needs SNDi_DecibelTable from the ARM9 SND_util.c object.[m[41m[m
+[32m+[m[32m# snd_arm7_data.c is hgss/compat/src's sound-only subset of sub/asm/sound_card_pad_data.s (the[m[41m[m
+[32m+[m[32m# driver's own BSS: SNDi_Work, the sequence cache window, thread/alarm state, tables); it is[m[41m[m
+[32m+[m[32m# compiled by the same ARM7 rule so its globals are renamed too.[m[41m[m
+[32m+[m[32mARM7_SOUND_FILES = ([m[41m[m
+[32m+[m[32m    "sound_main.c", "sound_command.c", "sound_ex_channel.c", "sound_seq_player.c",[m[41m[m
+[32m+[m[32m    "sound_alarm.c", "sound_bank.c", "sound_channel.c", "sound_driver.c",[m[41m[m
+[32m+[m[32m    "sound_shared_work.c",[m[41m[m
+[32m+[m[32m)[m[41m[m
+[32m+[m[32m# ds_sound_tables.c: the two BIOS sound tables (SWIs) and the ARM7 PM control pair[m[41m[m
+[32m+[m[32m# the driver calls; the port has neither BIOS nor ARM7 SPI.[m[41m[m
+[32m+[m[32mARM7_COMPAT_FILES = ("snd_arm7_data.c", "ds_sound_tables.c")[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m# hgss/compat/src files compiled into libnitro.a (weak symbols: a real SDK definition wins).[m[41m[m
+[32m+[m[32m# nns_data.c is NNS BSS (no references); nns_tables_gfd.c is the VRAM transfer dispatch table[m[41m[m
+[32m+[m[32m# the nitro VRAM-transfer test dispatches through. The remaining NNS tables go to libnitrosystem.a.[m[41m[m
+[32m+[m[32mCOMPAT_SRCS = ("sdk_data.c", "sdk_standins.c", "nns_data.c", "nns_tables_gfd.c")[m[41m[m
+[32m+[m[32m# hgss/compat/src files compiled into libnitrosystem.a (as hgss_nns_compat/).[m[41m[m
+[32m+[m[32mNNS_COMPAT_SRCS = ("nns_tables_nns.c",)[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mSUBPROJECTS = ("pak", "nitro", "nitrosystem")[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m# test_nitrosystem walks a directory of game files (see 3ds_port/nitrosystem/tests/test_nitrosystem.c):[m[41m[m
+[32m+[m[32m# lowercase .nsbmd models (it requires more than 600) and uppercase .NCGR/.NCLR/.NCER/.NANR/.NSCR[m[41m[m
+[32m+[m[32m# 2D files. The decompilation's files/ holds a few dozen models, so the fixture pads the count with[m[41m[m
+[32m+[m[32m# hard links to one real model. Links, not copies: no extra disk, no game bytes in the repo (build/[m[41m[m
+[32m+[m[32m# is git-ignored). nftw with FTW_PHYS skips symlinks, hence hard links.[m[41m[m
+[32m+[m[32mNNS_RES_PAD_MODELS = 600[m[41m[m
+[32m+[m[32mNNS_RES_2D_EXTS = frozenset({".NCGR", ".NCLR", ".NCER", ".NANR", ".NSCR"})[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef src_dir(root):[m[41m[m
+[32m+[m[32m    return root / "lib" / "NitroSDK" / "src"[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef sdk_sources(root):[m[41m[m
+[32m+[m[32m    base = src_dir(root)[m[41m[m
+[32m+[m[32m    keep, drop = [], [][m[41m[m
+[32m+[m[32m    for p in sorted(base.rglob("*.c")):[m[41m[m
+[32m+[m[32m        rel = p.relative_to(base).as_posix()[m[41m[m
+[32m+[m[32m        if rel in EXCLUDE_FILES or rel.startswith(EXCLUDE_PREFIXES):[m[41m[m
+[32m+[m[32m            drop.append(rel)[m[41m[m
+[32m+[m[32m        else:[m[41m[m
+[32m+[m[32m            keep.append(rel)[m[41m[m
+[32m+[m[32m    return keep, drop[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef nns_sources(root):[m[41m[m
+[32m+[m[32m    base = root / "lib" / "NitroSystem" / "src"[m[41m[m
+[32m+[m[32m    return sorted(p.name for p in base.glob("*.c"))[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef _abspath(link, target):[m[41m[m
+[32m+[m[32m    """The absolute path `target` refers to from `link`'s directory."""[m[41m[m
+[32m+[m[32m    link, target = Path(link), Path(target)[m[41m[m
+[32m+[m[32m    return target if target.is_absolute() else link.parent / target[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef posix(path) -> str:[m[41m[m
+[32m+[m[32m    """Forward-slash spelling of a path (`C:/...`), for native Windows tools.[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    Native devkitARM/3dsxtool binaries accept forward slashes, while no shell[m[41m[m
+[32m+[m[32m    sits between this process and them, so backslashes would also work; the[m[41m[m
+[32m+[m[32m    forward-slash form is used for consistency. It must NOT cross into msys[m[41m[m
+[32m+[m[32m    sh/python (see msys()): their runtime treats `C:/...` as relative.[m[41m[m
+[32m+[m[32m    """[m[41m[m
+[32m+[m[32m    return Path(path).as_posix()[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef msys(path) -> str:[m[41m[m
+[32m+[m[32m    """msys-absolute spelling of a path (`/c/...`), for values passed to make.[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    Every make variable and `-C` directory crosses msys sh, whose runtime[m[41m[m
+[32m+[m[32m    eats backslashes as escapes and fails `C:/...` drive paths as relative;[m[41m[m
+[32m+[m[32m    only `/c/...` reaches both msys programs (python3, sh scripts) and native[m[41m[m
+[32m+[m[32m    ones (msys converts back to `C:\\...` for non-msys executables).[m[41m[m
+[32m+[m[32m    """[m[41m[m
+[32m+[m[32m    text = Path(path).as_posix()[m[41m[m
+[32m+[m[32m    match = re.match(r"^([A-Za-z]):/(.*)$", text)[m[41m[m
+[32m+[m[32m    return f"/{match.group(1).lower()}/{match.group(2)}" if match else text[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef _is_msys() -> bool:[m[41m[m
+[32m+[m[32m    """True under MSYS2/Cygwin, whose Python is a POSIX build.[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    Its path handling is why this module is careful: it cannot be asked for a[m[41m[m
+[32m+[m[32m    real Windows symlink (``symlink_to`` silently copies), and it spells one[m[41m[m
+[32m+[m[32m    directory two ways (``/c/...`` and ``/home/<user>/...``).[m[41m[m
+[32m+[m[32m    """[m[41m[m
+[32m+[m[32m    return bool(sys.platform in ("msys", "cygwin") or os.environ.get("MSYSTEM"))[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef _win(path) -> str:[m[41m[m
+[32m+[m[32m    """Windows spelling of `path` (``C:\\...``), for comparisons and native tools.[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    MSYS2 mounts the same directory at ``/c/...`` and ``/home/<user>/...``, and[m[41m[m
+[32m+[m[32m    ``Path.resolve`` returns whichever spelling it started from, so two paths[m[41m[m
+[32m+[m[32m    that reach the same place can compare unequal. ``cygpath -w`` maps both to[m[41m[m
+[32m+[m[32m    one form.[m[41m[m
+[32m+[m[32m    """[m[41m[m
+[32m+[m[32m    text = str(path)[m[41m[m
+[32m+[m[32m    if _is_msys():[m[41m[m
+[32m+[m[32m        out = subprocess.run(["cygpath", "-w", text], capture_output=True, text=True)[m[41m[m
+[32m+[m[32m        if out.returncode == 0 and out.stdout.strip():[m[41m[m
+[32m+[m[32m            return out.stdout.strip()[m[41m[m
+[32m+[m[32m    return Path(text).as_posix()[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef _same_path(a, b) -> bool:[m[41m[m
+[32m+[m[32m    """True when `a` and `b` resolve to the same file or directory."""[m[41m[m
+[32m+[m[32m    try:[m[41m[m
+[32m+[m[32m        ra, rb = Path(a).resolve(), Path(b).resolve()[m[41m[m
+[32m+[m[32m    except OSError:[m[41m[m
+[32m+[m[32m        return False[m[41m[m
+[32m+[m[32m    if ra == rb:[m[41m[m
+[32m+[m[32m        return True[m[41m[m
+[32m+[m[32m    return _is_msys() and _win(ra).lower() == _win(rb).lower()[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef _is_under(path, directory) -> bool:[m[41m[m
+[32m+[m[32m    """True when `path` is `directory` or lies inside it."""[m[41m[m
+[32m+[m[32m    try:[m[41m[m
+[32m+[m[32m        p, d = Path(path).resolve(), Path(directory).resolve()[m[41m[m
+[32m+[m[32m    except OSError:[m[41m[m
+[32m+[m[32m        return False[m[41m[m
+[32m+[m[32m    if _is_msys():[m[41m[m
+[32m+[m[32m        a = _win(p).lower().replace("/", "\\")[m[41m[m
+[32m+[m[32m        b = _win(d).lower().replace("/", "\\")[m[41m[m
+[32m+[m[32m        return a == b or a.startswith(b.rstrip("\\") + "\\")[m[41m[m
+[32m+[m[32m    try:[m[41m[m
+[32m+[m[32m        p.relative_to(d)[m[41m[m
+[32m+[m[32m        return True[m[41m[m
+[32m+[m[32m    except ValueError:[m[41m[m
+[32m+[m[32m        return False[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef link_points_to(link, target) -> bool:[m[41m[m
+[32m+[m[32m    """True when `link` already reaches `target`.[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    Follows symlinks and Windows directory junctions alike, so a tree built[m[41m[m
+[32m+[m[32m    with the junction fallback below still counts as up to date.[m[41m[m
+[32m+[m[32m    """[m[41m[m
+[32m+[m[32m    try:[m[41m[m
+[32m+[m[32m        return _same_path(link, _abspath(link, target))[m[41m[m
+[32m+[m[32m    except OSError:[m[41m[m
+[32m+[m[32m        return False[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef create_link(link, target):[m[41m[m
+[32m+[m[32m    """Create `link` pointing at `target`, without needing admin rights.[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    Plain symlinks first; on Windows without the symlink privilege this falls[m[41m[m
+[32m+[m[32m    back to a directory junction (for directories, removable with unlink) or[m[41m[m
+[32m+[m[32m    a hard link / copy (for files). Idempotent: a link that already reaches[m[41m[m
+[32m+[m[32m    `target` is left alone.[m[41m[m
+[32m+[m[32m    """[m[41m[m
+[32m+[m[32m    link, target = Path(link), Path(target)[m[41m[m
+[32m+[m[32m    if link_points_to(link, target):[m[41m[m
+[32m+[m[32m        return[m[41m[m
+[32m+[m[32m    # MSYS2 Python "symlinks" by copying: never let it, use a junction/hard link.[m[41m[m
+[32m+[m[32m    if not _is_msys():[m[41m[m
+[32m+[m[32m        try:[m[41m[m
+[32m+[m[32m            link.symlink_to(target)[m[41m[m
+[32m+[m[32m            return[m[41m[m
+[32m+[m[32m        except OSError:[m[41m[m
+[32m+[m[32m            pass[m[41m[m
+[32m+[m[32m    real = _abspath(link, target)[m[41m[m
+[32m+[m[32m    if real.is_dir():[m[41m[m
+[32m+[m[32m        # MSYS converts a leading "/x" argument into a path; "//x" passes "/x".[m[41m[m
+[32m+[m[32m        if _is_msys():[m[41m[m
+[32m+[m[32m            cmd = ["/c/Windows/System32/cmd.exe", "//c", "mklink", "//J",[m[41m[m
+[32m+[m[32m                   _win(link), _win(real)][m[41m[m
+[32m+[m[32m        else:[m[41m[m
+[32m+[m[32m            cmd = ["cmd", "/c", "mklink", "/J", str(link), str(real)][m[41m[m
+[32m+[m[32m        proc = subprocess.run(cmd, capture_output=True, text=True)[m[41m[m
+[32m+[m[32m        if proc.returncode == 0 and not link.exists():[m[41m[m
+[32m+[m[32m            raise OSError(f"mklink /J {link}: no junction created: {proc.stdout}{proc.stderr}")[m[41m[m
+[32m+[m[32m        if proc.returncode != 0:[m[41m[m
+[32m+[m[32m            raise OSError(f"mklink /J {link} {real}: {proc.stdout}{proc.stderr}")[m[41m[m
+[32m+[m[32m    else:[m[41m[m
+[32m+[m[32m        try:[m[41m[m
+[32m+[m[32m            os.link(real, link)[m[41m[m
+[32m+[m[32m        except OSError:[m[41m[m
+[32m+[m[32m            shutil.copy2(real, link)[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef _link(link, target):[m[41m[m
+[32m+[m[32m    link = Path(link)[m[41m[m
+[32m+[m[32m    target = Path(target)[m[41m[m
+[32m+[m[32m    link.parent.mkdir(parents=True, exist_ok=True)[m[41m[m
+[32m+[m[32m    if link_points_to(link, target):[m[41m[m
+[32m+[m[32m        return[m[41m[m
+[32m+[m[32m    if link.is_symlink():[m[41m[m
+[32m+[m[32m        # A junction reports is_symlink() True under MSYS2 Python; unlink[m[41m[m
+[32m+[m[32m        # removes the link itself, never the tree it points at.[m[41m[m
+[32m+[m[32m        link.unlink()[m[41m[m
+[32m+[m[32m    elif link.exists():[m[41m[m
+[32m+[m[32m        try:[m[41m[m
+[32m+[m[32m            os.readlink(link)[m[41m[m
+[32m+[m[32m        except OSError:[m[41m[m
+[32m+[m[32m            # Not a link: under MSYS2, symlink_to() silently *copies*, so a[m[41m[m
+[32m+[m[32m            # real directory inside build/ is a stale copy made by an earlier[m[41m[m
+[32m+[m[32m            # run. Replace it; outside build/, keep it as before.[m[41m[m
+[32m+[m[32m            if _is_under(link, BUILD):[m[41m[m
+[32m+[m[32m                if link.is_dir():[m[41m[m
+[32m+[m[32m                    shutil.rmtree(link)[m[41m[m
+[32m+[m[32m                else:[m[41m[m
+[32m+[m[32m                    link.unlink()[m[41m[m
+[32m+[m[32m                create_link(link, target)[m[41m[m
+[32m+[m[32m            return[m[41m[m
+[32m+[m[32m        link.unlink()[m[41m[m
+[32m+[m[32m    if not link.exists():[m[41m[m
+[32m+[m[32m        create_link(link, target)[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef make_shim(root):[m[41m[m
+[32m+[m[32m    sdk = BUILD / "hgss-sdk"[m[41m[m
+[32m+[m[32m    inc = sdk / "include"[m[41m[m
+[32m+[m[32m    (sdk / "libraries").mkdir(parents=True, exist_ok=True)[m[41m[m
+[32m+[m[32m    inc.mkdir(exist_ok=True)[m[41m[m
+[32m+[m[32m    _link(sdk / "libraries" / "hgss", src_dir(root))[m[41m[m
+[32m+[m[32m    _link(sdk / "libraries" / "hgss_compat", REPO / "src" / "compat" / "hgss" / "src")[m[41m[m
+[32m+[m[32m    _link(sdk / "libraries" / "hgss_sub", root / "sub" / "lib" / "src")[m[41m[m
+[32m+[m[32m    for n in ("nitro", "nitro.h", "nnsys", "nnsys.h", "cw", "cw.h", "MSL.h", "MSL_C", "ansi_params.h", "size_t.h"):[m[41m[m
+[32m+[m[32m        _link(inc / n, root / "lib" / "include" / n)[m[41m[m
+[32m+[m[32m    gen = sdk / "gen" / "nitro" / "fx"[m[41m[m
+[32m+[m[32m    gen.mkdir(parents=True, exist_ok=True)[m[41m[m
+[32m+[m[32m    # The vendored rule runs `python3 gen_fx_const.py CSV OUT`; HGSS's generator is a C tool and bootstrap.py has[m[41m[m
+[32m+[m[32m    # already produced lib/include/nitro/fx/fx_const.h, so the stand-in copies it.[m[41m[m
+[32m+[m[32m    (gen / "fx_const.csv").write_text("# stand-in: see tools/game/hgss_nitro.py\n")[m[41m[m
+[32m+[m[32m    (gen / "gen_fx_const.py").write_text([m[41m[m
+[32m+[m[32m        "import shutil, sys\n"[m[41m[m
+[32m+[m[32m        f"shutil.copyfile({msys(root / 'lib/include/nitro/fx/fx_const.h')!r}, sys.argv[2])\n")[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    # NitroSystem shim for the nitrosystem build and the nitro tests that compile NNS files[m[41m[m
+[32m+[m[32m    # directly (test_gx3d: g3d/src/gecom.c, test_vram_transfer: gfd/.../gfd_VramTransferManager.c).[m[41m[m
+[32m+[m[32m    # HGSS's NNS sources are flat (lib/NitroSystem/src/g3d_*.c, ...); the shim exposes them as[m[41m[m
+[32m+[m[32m    # hgss_nns/ and the two direct-compile files at their Platinum paths. Include is filtered to[m[41m[m
+[32m+[m[32m    # nnsys*, mirroring the SDK shim (nitro headers come from SDK_INCLUDES instead).[m[41m[m
+[32m+[m[32m    nns = BUILD / "hgss-nns"[m[41m[m
+[32m+[m[32m    ninc = nns / "include"[m[41m[m
+[32m+[m[32m    (nns / "libraries").mkdir(parents=True, exist_ok=True)[m[41m[m
+[32m+[m[32m    ninc.mkdir(exist_ok=True)[m[41m[m
+[32m+[m[32m    _link(nns / "libraries" / "hgss_nns", root / "lib" / "NitroSystem" / "src")[m[41m[m
+[32m+[m[32m    _link(nns / "libraries" / "hgss_nns_compat", REPO / "src" / "compat" / "hgss" / "src")[m[41m[m
+[32m+[m[32m    _link(nns / "libraries" / "g3d" / "src" / "gecom.c",[m[41m[m
+[32m+[m[32m          root / "lib" / "NitroSystem" / "src" / "g3d_gecom.c")[m[41m[m
+[32m+[m[32m    _link(nns / "libraries" / "gfd" / "src" / "VramTransferMan" / "gfd_VramTransferManager.c",[m[41m[m
+[32m+[m[32m          root / "lib" / "NitroSystem" / "src" / "gfd_vram_transfer_manager.c")[m[41m[m
+[32m+[m[32m    _link(ninc / "nnsys", root / "lib" / "include" / "nnsys")[m[41m[m
+[32m+[m[32m    _link(ninc / "nnsys.h", root / "lib" / "include" / "nnsys.h")[m[41m[m
+[32m+[m[32m    return sdk, nns[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef sdk_includes(root, sdk, nitro, gen, msys_paths=False):[m[41m[m
+[32m+[m[32m    conv = msys if msys_paths else posix[m[41m[m
+[32m+[m[32m    nitro, gen, sdk, root = conv(nitro), conv(gen), conv(sdk), conv(root)[m[41m[m
+[32m+[m[32m    repo = conv(REPO)[m[41m[m
+[32m+[m[32m    return [f"-I{nitro}/include", f"-I{gen}", f"-I{repo}/src/compat/hgss/include",[m[41m[m
+[32m+[m[32m            f"-I{sdk}/include",[m[41m[m
+[32m+[m[32m            # the decomp's own order puts the game's include/ before the SDK dirs: several SDK files[m[41m[m
+[32m+[m[32m            # `#include "global.h"` and must get the game's, not include-pokediamond's[m[41m[m
+[32m+[m[32m            f"-I{root}/include", f"-I{root}/include/library",[m[41m[m
+[32m+[m[32m            # sub/ headers (ARM7 sound sources): quoted "OS_*.h" must keep resolving to the flat[m[41m[m
+[32m+[m[32m            # NitroSDK headers, and none of sub/include's names collide with them.[m[41m[m
+[32m+[m[32m            *[f"-I{root}/lib/NitroSDK/{d}" for d in ("include", "include-mw", "include-pokediamond")],[m[41m[m
+[32m+[m[32m            *[f"-I{root}/sub/{d}" for d in ("include", "lib/include")],[m[41m[m
+[32m+[m[32m            # The vendored third_party/stb_image.h (used by port_wideart.c) calls assert() but[m[41m[m
+[32m+[m[32m            # includes no <assert.h>. Force HGSS's MSL header in by absolute path: <assert.h>[m[41m[m
+[32m+[m[32m            # would resolve to the game's include/assert.h, which defines only GF_ASSERT.[m[41m[m
+[32m+[m[32m            "-include", f"{root}/lib/include/assert.h",[m[41m[m
+[32m+[m[32m            # The vendored port sources also call C99 math without <math.h>; an implicit[m[41m[m
+[32m+[m[32m            # declaration truncates a double return through int and leaves `isfinite`[m[41m[m
+[32m+[m[32m            # undefined at link. hgss/compat/include/hgss_port_math.h declares the surface[m[41m[m
+[32m+[m[32m            # with the standard prototypes (the system header is shadowed by the SDK's).[m[41m[m
+[32m+[m[32m            "-include", f"{repo}/src/compat/hgss/include/hgss_port_math.h"] + profile_defines()[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mPROFILE_OFF_DEFINE = "-DHGSS_PROFILE_OFF"[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef profile_defines():[m[41m[m
+[32m+[m[32m    """Build switches that must reach the vendored libraries as well as the app.[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    HGSS_PROFILE=off compiles the OFF build for timing claims (see[m[41m[m
+[32m+[m[32m    PICA200-INSTRUMENTATION.md §B): the 2D tick reads and the geometry[m[41m[m
+[32m+[m[32m    diagnostics disappear. The vendored Makefiles take their defines from[m[41m[m
+[32m+[m[32m    common.mk, so the switch travels with the include flags (which the[m[41m[m
+[32m+[m[32m    Makefiles append after PORT_CFLAGS); tools/game/hgss_target.py adds the[m[41m[m
+[32m+[m[32m    same define to the app objects. Both builds otherwise share every flag.[m[41m[m
+[32m+[m[32m    """[m[41m[m
+[32m+[m[32m    return [] if os.environ.get("HGSS_PROFILE") == "on" else [PROFILE_OFF_DEFINE][m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef _make_out(subproject, out):[m[41m[m
+[32m+[m[32m    """OUT= spelling for `make -C 3ds_port/<subproject>`.[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    The vendored test recipes run binaries as `./$(TEST_BIN)`, so an absolute OUT=[m[41m[m
+[32m+[m[32m    makes every test invocation `.//work/out/...`, which never executes. Pass OUT[m[41m[m
+[32m+[m[32m    relative to the subproject directory instead; it names the same directory.[m[41m[m
+[32m+[m[32m    GEN/LIBNITRO keep their absolute spellings (used only as paths, never after `./`).[m[41m[m
+[32m+[m[32m    """[m[41m[m
+[32m+[m[32m    if out is None:[m[41m[m
+[32m+[m[32m        return None[m[41m[m
+[32m+[m[32m    return Path(os.path.relpath(out, REPO / "engine" / "src" / "compat" / subproject)).as_posix()[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef nitro_overrides(root, target, out=None, subdir="nitro"):[m[41m[m
+[32m+[m[32m    sdk, nns = make_shim(root)[m[41m[m
+[32m+[m[32m    keep, _ = sdk_sources(root)[m[41m[m
+[32m+[m[32m    nitro = REPO / "engine" / "src" / "compat" / "nitro"[m[41m[m
+[32m+[m[32m    gen = msys(Path(out) / "gen") if out else msys(nitro / "build" / target / "gen")[m[41m[m
+[32m+[m[32m    extra = [f"OUT={_make_out(subdir, out)}", f"GEN={msys(Path(out) / 'gen')}"] if out else [][m[41m[m
+[32m+[m[32m    return extra + [f"SDK={msys(sdk)}",[m[41m[m
+[32m+[m[32m            "SDK_SRCS=" + " ".join(["hgss/" + k for k in keep][m[41m[m
+[32m+[m[32m                                   + ["hgss_compat/" + c for c in COMPAT_SRCS]),[m[41m[m
+[32m+[m[32m            "ARM7_SOUND_SRCS=" + " ".join(["hgss_sub/" + f for f in ARM7_SOUND_FILES][m[41m[m
+[32m+[m[32m                                          + ["hgss_compat/" + f for f in ARM7_COMPAT_FILES]),[m[41m[m
+[32m+[m[32m            "SDK_INCLUDES=" + " ".join(sdk_includes(root, sdk, nitro, gen, msys_paths=True)),[m[41m[m
+[32m+[m[32m            f"NNS={msys(nns)}", f"NNS_INCLUDES=-I{msys(nns)}/include"][m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef write_nns_all_headers(out_gen, root, nns):[m[41m[m
+[32m+[m[32m    """Pre-generate the NitroSystem header-unity file so the vendored rule stays up to date.[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    3ds_port/nitrosystem's Makefile builds $(GEN)/nns_all_headers.c with tools/nns_inline_symbols.py,[m[41m[m
+[32m+[m[32m    which hardcodes build/NitroSystem (Platinum's meson subproject layout). For HGSS that tree has no[m[41m[m
+[32m+[m[32m    include/ dir and the script would fail, so mirror it here over the shim: <nitro.h> plus every[m[41m[m
+[32m+[m[32m    nnsys header, as quoted paths relative to the generated file. Rewritten only on change (then[m[41m[m
+[32m+[m[32m    touched), exactly like the script, so make never reruns it mid-build.[m[41m[m
+[32m+[m[32m    """[m[41m[m
+[32m+[m[32m    inc = Path(nns) / "include" / "nnsys"[m[41m[m
+[32m+[m[32m    found = sorted(inc.rglob("*.h")) if inc.is_dir() else [][m[41m[m
+[32m+[m[32m    found = [p for p in found[m[41m[m
+[32m+[m[32m             if "mcs" not in p.relative_to(nns).parts[m[41m[m
+[32m+[m[32m             and p.name != "mcs.h" and "win32" not in p.name][m[41m[m
+[32m+[m[32m    base = Path(out_gen).resolve()[m[41m[m
+[32m+[m[32m    lines = ["/* Generated by tools/game/hgss_nitro.py: every HGSS NitroSystem header. "[m[41m[m
+[32m+[m[32m             "Mirrors tools/nns_inline_symbols.py. */",[m[41m[m
+[32m+[m[32m             "#include <nitro.h>"][m[41m[m
+[32m+[m[32m    lines += [f'#include "{Path(os.path.relpath(p, base)).as_posix()}"' for p in found][m[41m[m
+[32m+[m[32m    text = "\n".join(lines) + "\n"[m[41m[m
+[32m+[m[32m    dest = Path(out_gen) / "nns_all_headers.c"[m[41m[m
+[32m+[m[32m    dest.parent.mkdir(parents=True, exist_ok=True)[m[41m[m
+[32m+[m[32m    if not dest.is_file() or dest.read_text() != text:[m[41m[m
+[32m+[m[32m        dest.write_text(text)[m[41m[m
+[32m+[m[32m    else:[m[41m[m
+[32m+[m[32m        os.utime(dest)[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef _write_nm_wrapper(out, target):[m[41m[m
+[32m+[m[32m    """An nm wrapper for the NitroSystem weaken pass, and its path.[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    The vendored rule builds `nns_inline.syms` with[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m        $(NM) -g --defined-only nns_all_headers.o |[m[41m[m
+[32m+[m[32m            awk '$2 == "T" { print $3 }' > $@.new[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    and every NNS object is then passed through[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m        objcopy --weaken-symbols=$(NNS_INLINE_SYMS) $@[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    HGSS's nnsys headers define every inline function as `static inline`, so[m[41m[m
+[32m+[m[32m    the unity object has no exported `T` symbols and the list is legitimately[m[41m[m
+[32m+[m[32m    empty. binutils 2.42's objcopy exits 1 on an empty --weaken-symbols file[m[41m[m
+[32m+[m[32m    (with no message), which failed the build. Append one name that no object[m[41m[m
+[32m+[m[32m    defines: objcopy ignores names it cannot find, and the list is private to[m[41m[m
+[32m+[m[32m    --out. Everything else is passed through to the real nm so the wrapper[m[41m[m
+[32m+[m[32m    keeps working for the 3DS toolchain.[m[41m[m
+[32m+[m[32m    """[m[41m[m
+[32m+[m[32m    base = Path(out) if out else BUILD / "hgss-nns"[m[41m[m
+[32m+[m[32m    base.mkdir(parents=True, exist_ok=True)[m[41m[m
+[32m+[m[32m    wrapper = base / "nm-for-weaken.sh"[m[41m[m
+[32m+[m[32m    devkitarm = os.environ.get("DEVKITARM")[m[41m[m
+[32m+[m[32m    if target == "3ds" and devkitarm:[m[41m[m
+[32m+[m[32m        real = f"{msys(devkitarm)}/bin/arm-none-eabi-nm"[m[41m[m
+[32m+[m[32m    else:[m[41m[m
+[32m+[m[32m        real = os.environ.get("NM", "nm")[m[41m[m
+[32m+[m[32m    wrapper.write_text([m[41m[m
+[32m+[m[32m        "#!/bin/sh\n"[m[41m[m
+[32m+[m[32m        "# Generated by tools/game/hgss_nitro.py: see _write_nm_wrapper().\n"[m[41m[m
+[32m+[m[32m        f"REAL_NM={shlex.quote(real)}\n"[m[41m[m
+[32m+[m[32m        'case "$*" in\n'[m[41m[m
+[32m+[m[32m        "  *nns_all_headers.o*)\n"[m[41m[m
+[32m+[m[32m        '    "$REAL_NM" "$@"\n'[m[41m[m
+[32m+[m[32m        '    echo "00000000 T hgss_nns_no_inline_symbols"\n'[m[41m[m
+[32m+[m[32m        "    ;;\n"[m[41m[m
+[32m+[m[32m        "  *)\n"[m[41m[m
+[32m+[m[32m        '    exec "$REAL_NM" "$@"\n'[m[41m[m
+[32m+[m[32m        "    ;;\n"[m[41m[m
+[32m+[m[32m        "esac\n"[m[41m[m
+[32m+[m[32m    )[m[41m[m
+[32m+[m[32m    wrapper.chmod(0o755)[m[41m[m
+[32m+[m[32m    return wrapper[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef nitrosystem_overrides(root, target, out=None):[m[41m[m
+[32m+[m[32m    sdk, nns = make_shim(root)[m[41m[m
+[32m+[m[32m    nitrosystem = REPO / "engine" / "src" / "compat" / "nitrosystem"[m[41m[m
+[32m+[m[32m    gen_path = Path(out) / "gen" if out else nitrosystem / "build" / target / "gen"[m[41m[m
+[32m+[m[32m    gen = msys(gen_path)[m[41m[m
+[32m+[m[32m    write_nns_all_headers(gen_path, root, nns)[m[41m[m
+[32m+[m[32m    ov = nitro_overrides(root, target, out, subdir="nitrosystem")[m[41m[m
+[32m+[m[32m    nns_srcs = (["hgss_nns/" + n for n in nns_sources(root)][m[41m[m
+[32m+[m[32m                + ["hgss_nns_compat/" + c for c in NNS_COMPAT_SRCS])[m[41m[m
+[32m+[m[32m    extra = [][m[41m[m
+[32m+[m[32m    if out:[m[41m[m
+[32m+[m[32m        # common.mk hardcodes this under 3ds_port/nitrosystem/build/<target>;[m[41m[m
+[32m+[m[32m        # keep it inside --out so two builds never share it (both the unity[m[41m[m
+[32m+[m[32m        # object and this file are regenerated on every run).[m[41m[m
+[32m+[m[32m        Path(gen_path).mkdir(parents=True, exist_ok=True)[m[41m[m
+[32m+[m[32m        extra += [f"NNS_INLINE_SYMS={msys(gen_path / 'nns_inline.syms')}",[m[41m[m
+[32m+[m[32m                  f"LIBNITRO={msys(Path(out) / 'libnitro.a')}"][m[41m[m
+[32m+[m[32m    extra.append(f"NM={msys(_write_nm_wrapper(out, target))}")[m[41m[m
+[32m+[m[32m    return ov + ["NNS_SRCS=" + " ".join(nns_srcs)] + extra[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef _hardlink(src, dst):[m[41m[m
+[32m+[m[32m    dst = Path(dst)[m[41m[m
+[32m+[m[32m    if dst.exists():[m[41m[m
+[32m+[m[32m        try:[m[41m[m
+[32m+[m[32m            if dst.samefile(src):[m[41m[m
+[32m+[m[32m                return[m[41m[m
+[32m+[m[32m        except OSError:[m[41m[m
+[32m+[m[32m            pass[m[41m[m
+[32m+[m[32m        dst.unlink()[m[41m[m
+[32m+[m[32m    dst.parent.mkdir(parents=True, exist_ok=True)[m[41m[m
+[32m+[m[32m    try:[m[41m[m
+[32m+[m[32m        os.link(src, dst)[m[41m[m
+[32m+[m[32m    except OSError:[m[41m[m
+[32m+[m[32m        shutil.copy2(src, dst)[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef ensure_nns_res(root):[m[41m[m
+[32m+[m[32m    """Build the game-file fixture test_nitrosystem walks (hard links, no copies)."""[m[41m[m
+[32m+[m[32m    src_files = Path(root) / "files"[m[41m[m
+[32m+[m[32m    res = BUILD / "hgss-res"[m[41m[m
+[32m+[m[32m    res.mkdir(parents=True, exist_ok=True)[m[41m[m
+[32m+[m[32m    if not src_files.is_dir():[m[41m[m
+[32m+[m[32m        sys.exit(f"{src_files} not found; run tools/game/bootstrap.py first")[m[41m[m
+[32m+[m[32m    for p in sorted(src_files.rglob("*")):[m[41m[m
+[32m+[m[32m        if not p.is_file():[m[41m[m
+[32m+[m[32m            continue[m[41m[m
+[32m+[m[32m        if p.suffix in NNS_RES_2D_EXTS or p.suffix == ".nsbmd":[m[41m[m
+[32m+[m[32m            _hardlink(p, res / p.relative_to(src_files))[m[41m[m
+[32m+[m[32m        elif p.suffix == ".NSBMD":[m[41m[m
+[32m+[m[32m            _hardlink(p, res / "extra" / (p.stem + ".nsbmd"))[m[41m[m
+[32m+[m[32m    seeds = sorted(src_files.rglob("*.nsbmd"))[m[41m[m
+[32m+[m[32m    if not seeds:[m[41m[m
+[32m+[m[32m        sys.exit(f"no .nsbmd model in {src_files}")[m[41m[m
+[32m+[m[32m    pad = res / "pad"[m[41m[m
+[32m+[m[32m    pad.mkdir(exist_ok=True)[m[41m[m
+[32m+[m[32m    for i in range(NNS_RES_PAD_MODELS):[m[41m[m
+[32m+[m[32m        _hardlink(seeds[0], pad / f"model_{i:04d}.nsbmd")[m[41m[m
+[32m+[m[32m    return res[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef run_make(subdir, target, variables, goals):[m[41m[m
+[32m+[m[32m    # The vendored recipes interpolate $(DEVKITARM)/bin/... and[m[41m[m
+[32m+[m[32m    # $(DEVKITPRO)/... into shell commands, so both must arrive in msys form:[m[41m[m
+[32m+[m[32m    # a Windows `C:\...` spelling inherited from the environment would eat its[m[41m[m
+[32m+[m[32m    # backslashes in sh. Command-line assignments beat the environment and the[m[41m[m
+[32m+[m[32m    # Makefiles' own `/opt/devkitpro` defaults alike.[m[41m[m
+[32m+[m[32m    root = Path(os.environ.get("DEVKITPRO", "/opt/devkitpro"))[m[41m[m
+[32m+[m[32m    arm = Path(os.environ.get("DEVKITARM", str(root / "devkitARM")))[m[41m[m
+[32m+[m[32m    cmd = ["make", "-C", msys(subdir), f"TARGET={target}",[m[41m[m
+[32m+[m[32m           f"DEVKITPRO={msys(root)}", f"DEVKITARM={msys(arm)}",[m[41m[m
+[32m+[m[32m           *variables, *goals][m[41m[m
+[32m+[m[32m    print("+ " + " ".join(cmd), flush=True)[m[41m[m
+[32m+[m[32m    return subprocess.call(cmd)[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef run_nitrosystem_test(root, target, out):[m[41m[m
+[32m+[m[32m    ov = nitrosystem_overrides(root, target, out)[m[41m[m
+[32m+[m[32m    # The binary path doubled as a make goal must use the same OUT spelling the overrides pass[m[41m[m
+[32m+[m[32m    # (relative to the subproject dir: the vendored recipes run ./$(TEST_BIN)).[m[41m[m
+[32m+[m[32m    goal = (_make_out("nitrosystem", out) + "/test_nitrosystem") if out else \[m[41m[m
+[32m+[m[32m        str(REPO / "engine" / "src" / "compat" / "nitrosystem" / "build" / target / "test_nitrosystem")[m[41m[m
+[32m+[m[32m    rc = run_make(REPO / "engine" / "src" / "compat" / "nitrosystem", target, ov, [goal])[m[41m[m
+[32m+[m[32m    if rc:[m[41m[m
+[32m+[m[32m        return rc[m[41m[m
+[32m+[m[32m    res = ensure_nns_res(root)[m[41m[m
+[32m+[m[32m    test_bin = f"{out}/test_nitrosystem" if out else goal[m[41m[m
+[32m+[m[32m    print(f"+ {test_bin} {res}", flush=True)[m[41m[m
+[32m+[m[32m    return subprocess.call([test_bin, str(res)])[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mdef main(argv=None):[m[41m[m
+[32m+[m[32m    ap = argparse.ArgumentParser()[m[41m[m
+[32m+[m[32m    ap.add_argument("cmd", choices=["shim", "make", "list"])[m[41m[m
+[32m+[m[32m    ap.add_argument("--root", default=str(BUILD / "upstream"))[m[41m[m
+[32m+[m[32m    ap.add_argument("--target", default="host32")[m[41m[m
+[32m+[m[32m    ap.add_argument("--out", help="private output dir (absolute) so parallel builds do not share build/<target>")[m[41m[m
+[32m+[m[32m    ap.add_argument("--subproject", choices=[*SUBPROJECTS, "all"], default=None,[m[41m[m
+[32m+[m[32m                    help="which vendored library to build (default: nitro, or pak and nitrosystem for goal 'test')")[m[41m[m
+[32m+[m[32m    a, extra = ap.parse_known_args(argv)[m[41m[m
+[32m+[m[32m    a.args = [x for x in extra if x != "--"][m[41m[m
+[32m+[m[32m    root = Path(a.root).resolve()[m[41m[m
+[32m+[m[32m    if a.cmd == "list":[m[41m[m
+[32m+[m[32m        keep, drop = sdk_sources(root)[m[41m[m
+[32m+[m[32m        print(f"{len(keep)} compiled, {len(drop)} excluded\nexcluded: " + " ".join(drop))[m[41m[m
+[32m+[m[32m        print(f"arm7 sound: {len(ARM7_SOUND_FILES) + len(ARM7_COMPAT_FILES)} files\n"[m[41m[m
+[32m+[m[32m              + " ".join("hgss_sub/" + f for f in ARM7_SOUND_FILES)[m[41m[m
+[32m+[m[32m              + " " + " ".join("hgss_compat/" + f for f in ARM7_COMPAT_FILES))[m[41m[m
+[32m+[m[32m        print(f"nitrosystem: {len(nns_sources(root))} files (hgss_nns/)")[m[41m[m
+[32m+[m[32m        print(f"compat: {' '.join('hgss_compat/' + c for c in COMPAT_SRCS)}")[m[41m[m
+[32m+[m[32m        return 0[m[41m[m
+[32m+[m[32m    if a.cmd == "shim":[m[41m[m
+[32m+[m[32m        print("\n".join(nitro_overrides(root, a.target, a.out)))[m[41m[m
+[32m+[m[32m        return 0[m[41m[m
+[32m+[m[32m    sub = a.subproject[m[41m[m
+[32m+[m[32m    if sub is None:[m[41m[m
+[32m+[m[32m        sub = "all" if a.args == ["test"] else "nitro"[m[41m[m
+[32m+[m[32m    subs = list(SUBPROJECTS) if sub == "all" else [sub][m[41m[m
+[32m+[m[32m    if sub == "all" and a.args == ["test"]:[m[41m[m
+[32m+[m[32m        subs.remove("nitro")  # Its tests are pndse's own host tests.[m[41m[m
+[32m+[m[32m    out = a.out[m[41m[m
+[32m+[m[32m    rc = 0[m[41m[m
+[32m+[m[32m    for s in subs:[m[41m[m
+[32m+[m[32m        if s == "pak":[m[41m[m
+[32m+[m[32m            pak_out = f"{out}/pak" if out else None[m[41m[m
+[32m+[m[32m            variables = [f"OUT={_make_out('pak', pak_out)}"] if pak_out else [][m[41m[m
+[32m+[m[32m            rc = run_make(REPO / "engine" / "src" / "compat" / "pak", a.target, variables, a.args or ["test"])[m[41m[m
+[32m+[m[32m        elif s == "nitro":[m[41m[m
+[32m+[m[32m            rc = run_make(REPO / "engine" / "src" / "compat" / "nitro", a.target,[m[41m[m
+[32m+[m[32m                          nitro_overrides(root, a.target, out), a.args or ["lib"])[m[41m[m
+[32m+[m[32m        elif s == "nitrosystem":[m[41m[m
+[32m+[m[32m            if (a.args or ["test"]) == ["test"]:[m[41m[m
+[32m+[m[32m                rc = run_nitrosystem_test(root, a.target, out)[m[41m[m
+[32m+[m[32m            else:[m[41m[m
+[32m+[m[32m                rc = run_make(REPO / "engine" / "src" / "compat" / "nitrosystem", a.target,[m[41m[m
+[32m+[m[32m                              nitrosystem_overrides(root, a.target, out), a.args)[m[41m[m
+[32m+[m[32m        if rc:[m[41m[m
+[32m+[m[32m            return rc[m[41m[m
+[32m+[m[32m    return rc[m[41m[m
+[32m+[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32mif __name__ == "__main__":[m[41m[m
+[32m+[m[32m    sys.exit(main())[m[41m[m
