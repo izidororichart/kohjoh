@@ -19,7 +19,7 @@
 
 void kj_g2d_set_xform_x(const kj_target *t, float k, float add) {
     /* clip.x = 1 - y_phys/120 ; clip.y = 1 - x_phys/(w/2)
-     * y_phys = y * scale ; x_phys = x' * scale + offset */
+     * y_phys = y * scale + offset_y ; x_phys = x' * scale + offset_x */
     const float half_w = t->width / 2.0f;
     C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_xform(), -t->scale / 120.0f,
                   1.0f - t->offset_y / 120.0f, -t->scale * k / half_w,
