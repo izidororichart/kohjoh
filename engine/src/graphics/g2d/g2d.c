@@ -1021,8 +1021,8 @@ static void restore_2d_state(const kj_g2d_span *c, int sx0) {
                        kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
                        kj_g2d_phys_y(c->target, c->y1));
     } else {
-        kj_gpu_scissor(c->target->width, sx0, (int)(c->y0 * c->target->scale),
-                       sx0 + (int)(256 * c->target->scale), (int)(c->y1 * c->target->scale));
+        kj_gpu_scissor(c->target->width, sx0, kj_g2d_phys_y(c->target, c->y0),
+                       sx0 + (int)(256 * c->target->scale), kj_g2d_phys_y(c->target, c->y1));
     }
     kj_gpu_use_program(c->capture ? KJ_PROGRAM_2D_CAP : KJ_PROGRAM_2D);
     kj_g2d_set_span_xform(c);
