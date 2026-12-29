@@ -1216,11 +1216,6 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                     restore_2d_state(c, sx0);
                 }
             }
-            if (battle_pixel_bg) {
-                c->target = display_target;
-                sx0 = (int)display_target->offset_x;
-                restore_2d_state(c, sx0);
-            }
             if (pr->edge[bg].count != 0) {
                 kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, KJ_LAYOUT_LEFT),
                                kj_g2d_phys_y(c->target, c->y0),
@@ -1242,6 +1237,11 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                                kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
                                kj_g2d_phys_y(c->target, c->y1));
                 draw_layer(&f, bg, &pr->band[bg], false);
+                restore_2d_state(c, sx0);
+            }
+            if (battle_pixel_bg) {
+                c->target = display_target;
+                sx0 = (int)display_target->offset_x;
                 restore_2d_state(c, sx0);
             }
         }
