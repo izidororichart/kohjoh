@@ -5,12 +5,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Publish the normal Gold and Silver builds as a Johjoh-compatible GitHub Release.
+# Build and publish normal Gold/Silver binaries for Johjoh.
 # Run from any directory: pwsh tools/game/publish-release.ps1
 
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
 $RepoName = "izidororichart/kohjoh"
-$Bash = "C:\devkitPro\msys2\usr\bin\bash.exe"
 
 function Invoke-Checked {
     param([string]$File, [string[]]$Arguments, [string]$Label)
@@ -22,11 +21,11 @@ function Invoke-Checked {
     }
 }
 
-if (-not (Test-Path $Bash)) {
-    throw "devkitPro MSYS2 was not found at $Bash. Install it or update the path in this script."
-}
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
     throw "GitHub CLI (gh) is required. Install it from https://cli.github.com/ and run 'gh auth login' once."
+}
+if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+    throw "Python 3.12+ was not found on PATH. Install Python or add it to PATH."
 }
 
 Push-Location $Repo
@@ -56,15 +55,17 @@ try {
 
     Invoke-Checked -File "gh" -Arguments @("auth", "status") -Label "Checking GitHub authentication"
 
-    # Use the documented devkitPro MSYS2 login shell. Git for Windows comes first
-    # because devkitPro MSYS2's bundled Git may fail to fetch over HTTPS.
-    $CyPath = "C:\devkitPro\msys2\usr\bin\cygpath.exe"
-    if (-not (Test-Path $CyPath)) { throw "cygpath.exe was not found beside devkitPro MSYS2." }
-    $MsysRepo = (& $CyPath -u $Repo).Trim()
-    if ($LASTEXITCODE -ne 0 -or -not $MsysRepo) { throw "Could not convert repository path for MSYS2." }
-    $SafeRepo = $MsysRepo.Replace("'", "'\''")
-    $BuildCommand = 'export PATH="/c/Program Files/Git/cmd":$PATH; cd "' + $SafeRepo + '" && python tools/game/build_variants.py --only gold-normal --only silver-normal --jobs ' + $Jobs
-    Invoke-Checked -File $Bash -Arguments @("-lc", $BuildCommand) -Label "Building Gold and Silver release binaries"
+    # This checkout uses native Windows Python with MSYS2 make and devkitARM.
+    $env:DEVKITPRO = "C:\devkitPro"
+    $env:DEVKITARM = "C:\devkitPro\devkitARM"
+    $env:PATH = "C:\devkitPro\msys2\usr\bin;C:\devkitPro\devkitARM\bin;C:\devkitPro\tools\bin;$env:PATH"
+
+    Invoke-Checked -File "python" -Arguments @(
+        "tools/game/build_variants.py",
+        "--only", "gold-normal",
+        "--only", "silver-normal",
+        "--jobs", "$Jobs"
+    ) -Label "Building Gold and Silver release binaries"
 
     $GoldSource = Join-Path $Repo "build/kj-gold-normal/pokeheartgold.3dsx"
     $SilverSource = Join-Path $Repo "build/kj-silver-normal/pokesoulsilver.3dsx"
