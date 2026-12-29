@@ -56,6 +56,9 @@ try {
     Invoke-Checked -File "gh" -Arguments @("auth", "status") -Label "Checking GitHub authentication"
 
     # This checkout uses native Windows Python with MSYS2 make and devkitARM.
+    # Clear MSYSTEM even when pwsh was launched from Git Bash; otherwise the
+    # Python helpers would mistake native Windows Python for an MSYS interpreter.
+    Remove-Item Env:MSYSTEM -ErrorAction SilentlyContinue
     $env:DEVKITPRO = "C:\devkitPro"
     $env:DEVKITARM = "C:\devkitPro\devkitARM"
     $env:PATH = "C:\devkitPro\msys2\usr\bin;C:\devkitPro\devkitARM\bin;C:\devkitPro\tools\bin;$env:PATH"
