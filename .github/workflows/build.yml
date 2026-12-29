@@ -6,8 +6,43 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+
+# Keep only the newest run for this branch/PR. A new push cancels an older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  debounce:
+    runs-on: ubuntu-latest
+    outputs:
+      run_build: ${{ steps.gate.outputs.run_build }}
+    steps:
+      - name: Wait for a quiet minute after a push
+        if: github.event_name == 'push'
+        run: sleep 60
+      - name: Check whether this is still the newest commit
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" != "push" ]; then
+            echo "run_build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          latest="$(git ls-remote "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/heads/${GITHUB_REF_NAME}" | cut -f1)"
+          if [ "$latest" = "$GITHUB_SHA" ]; then
+            echo "run_build=true" >> "$GITHUB_OUTPUT"
+            echo "No newer commit arrived; continuing."
+          else
+            echo "run_build=false" >> "$GITHUB_OUTPUT"
+            echo "A newer commit exists; skipping this build."
+          fi
+
   check:
+    needs: debounce
+    if: needs.debounce.outputs.run_build == 'true'
     runs-on: ubuntu-latest
     container: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
     steps:
@@ -24,6 +59,8 @@ jobs:
       - name: Lint and test
         run: python3 engine/tools/xtask check
   build:
+    needs: debounce
+    if: needs.debounce.outputs.run_build == 'true'
     runs-on: ubuntu-latest
     container: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
     steps:
