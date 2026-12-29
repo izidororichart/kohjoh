@@ -695,11 +695,13 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
             y -= 256;
         }
         int x_lo = 0, x_hi = 256;
+        bool battle_pixel_ui_obj = false;
         if (c->nrows) {
             /* OBJS rows move a sprite by its middle; the wide screen shows
              * DS columns -32..287. OAM itself is never rewritten. */
             if (c->battle_obj_anchors && c->in->mem->oam_wide_dx) {
                 const int dx = c->in->mem->oam_wide_dx[c->engine * 128 + i];
+                battle_pixel_ui_obj = dx != 0 && dx != KJ_OBJ_FIELD_PLAYER;
                 x += dx == KJ_OBJ_FIELD_PLAYER ? 0 : dx;
             } else {
                 x += kj_layout_obj_dx(c->rows, c->nrows, x + bw / 2, y + bh / 2);
@@ -806,6 +808,17 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
                             v[k].g = (uint8_t)(rgb >> 8);
                             v[k].b = (uint8_t)(rgb >> 16);
                         }
+                    }
+                }
+                if (battle_pixel_ui_obj) {
+                    /* The tagged HP-box/arrow OBJs use a 1x DS canvas centred
+                     * in the 400x240 display. The shared legacy target maps
+                     * 1.25x + (40,0), so pre-scale their vertices by 0.8
+                     * around (128,96): physical mapping becomes 1x + (72,24).
+                     * Untagged platform and battle-effect OBJs are untouched. */
+                    for (int k = 0; k < 4; ++k) {
+                        v[k].x = (int16_t)lroundf(128.0f + ((float)v[k].x - 128.0f) * 0.8f);
+                        v[k].y = (int16_t)lroundf(96.0f + ((float)v[k].y - 96.0f) * 0.8f);
                     }
                 }
                 ++out->count;
