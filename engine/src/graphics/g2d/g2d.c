@@ -1083,7 +1083,9 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
     kj_g2d_read_fx(c, &f);
     const uint32_t layers_on = (c->dispcnt >> 8) & 0x1Fu;
     const bool bg0_3d = c->engine == 0 && (c->dispcnt & 8u);
-    const int sx0 = (int)(c->target->offset_x);
+    int sx0 = (int)(c->target->offset_x);
+    const kj_target *const display_target = c->target;
+    kj_target battle_ui_target;
 
     restore_2d_state(c, sx0);
     if (f.windows) {
@@ -1151,6 +1153,22 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             if (!pr->bg_ok[bg]) {
                 continue;
             }
+            /* Battle BG1 contains the dialogue frame and text. Render only
+             * this UI layer at the DS's native 1x scale, centred in the top
+             * display. BG3 (terrain), BG0 (3D) and the other OBJ sprites keep
+             * the existing widescreen mapping. */
+            const bool battle_pixel_ui = c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
+                                         c->in->screen.screen_id == KJ_SCREEN_BATTLE &&
+                                         c->view == NULL && !c->capture && bg == 1;
+            if (battle_pixel_ui) {
+                battle_ui_target = *display_target;
+                battle_ui_target.scale = 1.0f;
+                battle_ui_target.offset_x = (display_target->width - 256.0f) * 0.5f;
+                battle_ui_target.offset_y = (display_target->height - 192.0f) * 0.5f;
+                c->target = &battle_ui_target;
+                sx0 = (int)battle_ui_target.offset_x;
+                restore_2d_state(c, sx0);
+            }
             if (c->nrows && pr->bg_text[bg]) {
                 draw_layer_wide(c, &f, bg, &pr->bg[bg]);
             } else if (c->nrows) {
@@ -1194,6 +1212,11 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                                kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
                                kj_g2d_phys_y(c->target, c->y1));
                 draw_layer(&f, bg, &pr->band[bg], false);
+                restore_2d_state(c, sx0);
+            }
+            if (battle_pixel_ui) {
+                c->target = display_target;
+                sx0 = (int)display_target->offset_x;
                 restore_2d_state(c, sx0);
             }
         }
