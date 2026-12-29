@@ -39,7 +39,7 @@ jobs:
           cp build/gold/pokeheartgold.3dsx build/kohjoh-gold.3dsx
           cp build/silver/pokesoulsilver.3dsx build/kohjoh-silver.3dsx
       - name: Publish 3DSX files to GitHub Release
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/baseline-v0.1.1'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/baseline-pixel-perfect'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
