@@ -1024,7 +1024,7 @@ static void bind_bitmap_layer(const kj_g2d_span *c, int bg, const prepared *pr) 
                   -1.0f / ((float)tex->height * 16.0f), 0.0f, 1.0f);
 }
 
-static void restore_2d_state(const kj_g2d_span *c, int sx0) {
+static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool full_width) {
     if (c->capture) {
         /* The capture viewport clips the drawn region; no screen scissor. */
         kj_gpu_scissor_off();
@@ -1034,6 +1034,12 @@ static void restore_2d_state(const kj_g2d_span *c, int sx0) {
         if (view_rows(c->view, c->y0, c->y1, &top, &bottom)) {
             kj_gpu_scissor(c->target->width, c->view->clip_x0, top, c->view->clip_x1, bottom);
         }
+    } else if (full_width) {
+        /* Native battle UI can deliberately place HP boxes beyond the centred
+         * 256-pixel canvas. Do not let the wide-layout scissor crop those
+         * edge-anchored OBJ sprites. */
+        kj_gpu_scissor(c->target->width, 0, kj_g2d_phys_y(c->target, c->y0),
+                       c->target->width, kj_g2d_phys_y(c->target, c->y1));
     } else if (c->nrows) {
         kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, KJ_LAYOUT_LEFT),
                        kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
@@ -1049,6 +1055,10 @@ static void restore_2d_state(const kj_g2d_span *c, int sx0) {
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
     C3D_AlphaTest(true, GPU_GREATER, 0);
     C3D_CullFace(GPU_CULL_NONE);
+}
+
+static void restore_2d_state(const kj_g2d_span *c, int sx0) {
+    restore_2d_state_mode(c, sx0, false);
 }
 
 /* A text BG under a wide layout: per band of lines with the same active
@@ -1126,7 +1136,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             if (battle_pixel_ui) {
                 c->target = &battle_ui_target;
                 sx0 = (int)battle_ui_target.offset_x;
-                restore_2d_state(c, sx0);
+                restore_2d_state_mode(c, sx0, true);
             }
             draw_quads(&pr->obj[8]);
             if (battle_pixel_ui) {
@@ -1192,11 +1202,11 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             if (battle_pixel_bg) {
                 c->target = &battle_ui_target;
                 sx0 = (int)battle_ui_target.offset_x;
-                restore_2d_state(c, sx0);
+                restore_2d_state_mode(c, sx0, true);
             }
-            if (c->nrows && pr->bg_text[bg]) {
+            if (c->nrows && pr->bg_text[bg] && !battle_pixel_bg) {
                 draw_layer_wide(c, &f, bg, &pr->bg[bg]);
-            } else if (c->nrows) {
+            } else if (c->nrows && !battle_pixel_bg) {
                 /* Affine and bitmap BGs keep the DS's 256 columns (no
                  * layout rule maps them yet: drawn unchanged). */
                 kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, 0),
@@ -1216,7 +1226,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                     restore_2d_state(c, sx0);
                 }
             }
-            if (pr->edge[bg].count != 0) {
+            if (!battle_pixel_bg && pr->edge[bg].count != 0) {
                 kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, KJ_LAYOUT_LEFT),
                                kj_g2d_phys_y(c->target, c->y0),
                                kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
@@ -1224,7 +1234,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 draw_layer(&f, bg, &pr->edge[bg], false);
                 restore_2d_state(c, sx0);
             }
-            if (pr->band[bg].count != 0 && kj_wideart_texture() != NULL) {
+            if (!battle_pixel_bg && pr->band[bg].count != 0 && kj_wideart_texture() != NULL) {
                 /* The bands lie outside the DS columns: open the scissor
                  * to the wide screen and sample the wide-art texture. */
                 kj_gpu_bind_texture(0, kj_wideart_texture());
@@ -1252,7 +1262,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                  * physical outer-edge positions as the existing wide layout. */
                 c->target = &battle_ui_target;
                 sx0 = (int)battle_ui_target.offset_x;
-                restore_2d_state(c, sx0);
+                restore_2d_state_mode(c, sx0, true);
             }
             draw_layer(&f, LAYER_OBJ, &pr->obj[p * 2], false);
             draw_layer(&f, LAYER_OBJ, &pr->obj[p * 2 + 1], true);
