@@ -5,7 +5,7 @@ on:
   pull_request:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -38,7 +38,11 @@ jobs:
           python3 tools/game/hgss_game.py --game soulsilver --target 3ds --out "$PWD/build/silver" -j 2
           cp build/gold/pokeheartgold.3dsx build/kohjoh-gold.3dsx
           cp build/silver/pokesoulsilver.3dsx build/kohjoh-silver.3dsx
-      - uses: actions/upload-artifact@v4
+      - name: Publish 3DSX files to GitHub Release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/baseline-v0.1.1'
+        uses: softprops/action-gh-release@v2
         with:
-          name: kohjoh-3dsx
-          path: build/kohjoh-*.3dsx
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          prerelease: true
+          files: build/kohjoh-*.3dsx
