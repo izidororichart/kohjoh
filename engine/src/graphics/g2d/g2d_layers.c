@@ -592,7 +592,7 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
              * DS columns -32..287. OAM itself is never rewritten. */
             if (c->battle_obj_anchors && c->in->mem->oam_wide_dx) {
                 const int dx = c->in->mem->oam_wide_dx[c->engine * 128 + i];
-                if (dx != 0 && dx != KJ_OBJ_FIELD_PLAYER) {
+                if (dx != 0) {
                     /* Keep the existing wide HP-box anchor in physical pixels
                      * while the OBJ layer switches from legacy 1.25x to the
                      * centred 1x DS canvas. */
