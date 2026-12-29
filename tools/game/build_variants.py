@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the four shipping variants, one at a time, and print their .3dsx paths.
 
-Usage (inside the devkitPro MSYS2 login shell, after tools/game/bootstrap.py):
+Usage (after tools/game/bootstrap.py; native Windows Python or devkitPro MSYS2 Python):
 
     python tools/game/build_variants.py                # gold/silver x normal/prof
     python tools/game/build_variants.py --only gold-prof
@@ -34,7 +34,7 @@ TOOLS = REPO / "tools" / "game"
 DEFAULT_ROOT = REPO / "build" / "upstream"
 
 sys.path.insert(0, str(TOOLS))
-import hgss_nitro as nitro  # noqa: E402 (msys(): the /c/... spelling make needs)
+import hgss_nitro as nitro  # noqa: E402 (path spelling depends on the Python runtime)
 
 # (variant, --game, HGSS_PROFILE). "normal" is the uninstrumented build.
 VARIANTS = (
