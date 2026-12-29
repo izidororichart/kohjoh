@@ -1162,10 +1162,10 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             if (!pr->bg_ok[bg]) {
                 continue;
             }
-            /* Battle BG1 contains the dialogue frame and text. Render only
-             * this UI layer at the DS's native 1x scale, centred in the top
-             * display. BG3 (terrain), BG0 (3D) and the other OBJ sprites keep
-             * the existing widescreen mapping. */
+            /* Battle BG1 contains the dialogue frame and text. Render it
+             * at the DS's native 1x scale, centred in the top display.
+             * BG3 (terrain) and BG0 (3D) keep the widescreen mapping; the OBJ
+             * layer is switched independently below. */
             const bool battle_pixel_bg = battle_pixel_ui && bg == 1;
             if (battle_pixel_bg) {
                 c->target = &battle_ui_target;
