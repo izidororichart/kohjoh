@@ -29,14 +29,14 @@ half-extents therefore follow from the same description:
 ## Ownership
 
 - `engine/src/app/config.{c,h}` — one startup read of
-  `sdmc:/3ds/kohjoh/config.txt`; pure, host-testable parser; safe legacy
+  `sdmc:/3ds/kohjoh/config.txt`; pure, host-testable parser; safe 1x
   fallback; never touches SD during rendering.
 - `engine/src/graphics/world_view.{c,h}` — authoritative DS -> active surface
   mapping, visible bounds, clip extents, viewport/scissor math and cache key.
 - `engine/src/runtime/kj_field_view.{c,h}` — immutable per-scene field-view
   description, committed at frame publication before geometry production.
-  Menus and battles get legacy; only the resolved field overlay gets the
-  configured mode. Generation changes when the projection changes.
+  Global 1x test: every scene, including battles and menus, gets the configured
+  mode; `upper_field` remains a separate scene-identity flag. Generation changes when the projection changes.
 - `engine/src/graphics/pica/targets.{c,h}` — physical display targets and the 2D
   interface projection; allocates the offscreen surface only for 2x.
 - `engine/src/graphics/pica/offscreen.{c,h}` — persistent 256x128 RGBA8 texture with
@@ -236,7 +236,6 @@ These are tracked honestly rather than claimed as complete:
 - 1x map residency (Task 8), scripted cinematic framing (Task 10), pixel
   stability (Task 12), O3DS performance (Task 13) and both-edition regression
   matrix (Task 14) remain open.
-- The field-view policy currently follows the resolved overlay screen id;
-  field-hosted scripted sequences inherit the field mode until scene-specific
-  framing profiles are added.
+- Global 1x test currently applies the configured world projection to every
+  scene. Restore scene-specific policy after validating the battle comparison.
 - No O3DS timing claim is made. Emulator frames are not hardware benchmarks.

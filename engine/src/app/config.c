@@ -2,7 +2,7 @@
  * config.c: startup-only SD-card configuration for the 3DS renderer.
  *
  *   sdmc:/3ds/<port>/config.txt
- *       # Overworld rendering resolution.
+ *       # World rendering resolution.
  *       # Valid values: legacy, 1x, 2x
  *       field_scale = 1x
  *
