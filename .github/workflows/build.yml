@@ -78,7 +78,7 @@ jobs:
       - name: Show compiler diagnostics on failure
         if: failure()
         run: |
-          find build -type f -name "g2d_layers.o.log" -print -exec cat {} +
+          find build -type f -name "g2d.o.log" -print -exec cat {} +
       - name: Publish 3DSX files to GitHub Release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/baseline-pixel-perfect'
         uses: softprops/action-gh-release@v2
