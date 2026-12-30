@@ -1024,7 +1024,7 @@ static void bind_bitmap_layer(const kj_g2d_span *c, int bg, const prepared *pr) 
                   -1.0f / ((float)tex->height * 16.0f), 0.0f, 1.0f);
 }
 
-static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool full_width) {
+static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool native_canvas) {
     if (c->capture) {
         /* The capture viewport clips the drawn region; no screen scissor. */
         kj_gpu_scissor_off();
@@ -1034,12 +1034,13 @@ static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool full_width
         if (view_rows(c->view, c->y0, c->y1, &top, &bottom)) {
             kj_gpu_scissor(c->target->width, c->view->clip_x0, top, c->view->clip_x1, bottom);
         }
-    } else if (full_width) {
-        /* Native battle UI can deliberately place HP boxes beyond the centred
-         * 256-pixel canvas. Do not let the wide-layout scissor crop those
-         * edge-anchored OBJ sprites. */
-        kj_gpu_scissor(c->target->width, 0, kj_g2d_phys_y(c->target, c->y0),
-                       c->target->width, kj_g2d_phys_y(c->target, c->y1));
+    } else if (native_canvas) {
+        /* Battle UI uses a centred native 256x192 canvas. Text BG quads can
+         * still contain the extra columns emitted for a wide layout; clip
+         * every native layer and window mask to the actual DS canvas. */
+        kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, 0),
+                       kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, 256),
+                       kj_g2d_phys_y(c->target, c->y1));
     } else if (c->nrows) {
         kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, KJ_LAYOUT_LEFT),
                        kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
@@ -1328,10 +1329,11 @@ static void screen_draw(int screen, int engine, const kj_frame_input *in, const 
     if (screen == KJ_SCREEN_TOP && view == NULL) {
         const kj_layout_row *rows = in->screen.rows[engine];
         uint32_t n = in->screen.row_count[engine];
-        bool overridden = kj_layout_override_get(in->screen.screen_id, engine, &rows, &n);
-        c.battle_obj_anchors = kj_port.wide_battle_gauges && !overridden && engine == 0 &&
-                               in->screen.screen_id == KJ_SCREEN_BATTLE &&
-                               !(kj_script_debug() & KJ_DEBUG_NO_LAYOUT);
+        (void)kj_layout_override_get(in->screen.screen_id, engine, &rows, &n);
+        /* Battle OBJs stay at their original DS OAM coordinates. The
+         * battle UI is rendered in a centred native canvas, so applying the
+         * widescreen HP-gauge offsets would push those sprites outside it. */
+        c.battle_obj_anchors = false;
         if (rows != NULL && n > 0 && !(kj_script_debug() & KJ_DEBUG_NO_LAYOUT)) {
             c.rows = rows;
             c.nrows = n < KJ_LAYOUT_MAX_ROWS ? n : KJ_LAYOUT_MAX_ROWS;
