@@ -220,6 +220,7 @@ def ctr_cflags(options: BuildOptions, out: Path) -> list[str]:
             # libctru/citro3d are vendor headers: keep them outside the
             # first-party warning boundary instead of editing them.
             "-isystem", f"{hgss_toolchain.devkitpro() / 'libctru' / 'include'}",
+            f"-I{hgss_toolchain.ENGINE / 'compat' / 'nitro' / 'include'}",
             f"-I{hgss_toolchain.ENGINE}",
             f"-I{hgss_toolchain.ENGINE / 'runtime'}", f"-I{out / 'gen'}"]
 
