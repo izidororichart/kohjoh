@@ -1124,14 +1124,21 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                                  c->view == NULL && !c->capture;
     kj_target battle_ui_target = *display_target;
     kj_target battle_dialog_target = battle_ui_target;
+    kj_target battle_bg_target = battle_ui_target;
     if (battle_pixel_ui) {
         battle_ui_target.scale = 1.0f;
+        battle_ui_target.scale_y = 1.0f;
         battle_ui_target.offset_x = (display_target->width - 256.0f) * 0.5f;
         battle_ui_target.offset_y = (display_target->height - 192.0f) * 0.5f;
         /* Keep the dialogue at native width, but align its 48-pixel-high
          * window to the bottom of the 240-pixel physical screen. */
         battle_dialog_target = battle_ui_target;
         battle_dialog_target.offset_y = (float)(display_target->height - 192);
+        /* BG3 is scenery, not a battler: stretch only its vertical mapping
+         * to fill the physical 240 rows while models and 2D sprites remain 1x. */
+        battle_bg_target = battle_ui_target;
+        battle_bg_target.scale_y = 1.25f;
+        battle_bg_target.offset_y = 0.0f;
     }
 
     restore_2d_state(c, sx0);
@@ -1188,6 +1195,14 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                         kj_field_view_current()->effective_mode == KJ_FIELD_VIEW_2X;
                     if (world_2x) {
                         kj_offscreen_begin_world(0);
+                    } else if (battle_pixel_ui) {
+                        /* Widen the scenery, not battler models: keep battle
+                         * BG0 inside the native 256px canvas during both the
+                         * encounter intro and the active battle. */
+                        kj_gpu_scissor(display_target->width,
+                                       kj_g2d_phys_x(&battle_ui_target, 0), 0,
+                                       kj_g2d_phys_x(&battle_ui_target, 256),
+                                       display_target->height);
                     } else {
                         kj_gpu_scissor_off();
                     }
@@ -1226,9 +1241,10 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             /* BG1 is the dialogue (bottom-aligned); BG3 carries the
              * terrain/platform art (native 1x with edge-column continuation).
              * They share the native horizontal canvas but not the Y offset. */
-            const bool battle_pixel_bg = battle_pixel_ui && (bg == 1 || bg == 3);
+            const bool battle_pixel_bg = battle_pixel_ui && (bg == 1 || bg == 2 || bg == 3);
             if (battle_pixel_bg) {
-                c->target = bg == 1 ? &battle_dialog_target : &battle_ui_target;
+                c->target = bg == 1 ? &battle_dialog_target
+                                    : bg == 3 ? &battle_bg_target : &battle_ui_target;
                 sx0 = (int)c->target->offset_x;
                 restore_2d_state_mode(c, sx0, true);
             }
@@ -1294,6 +1310,24 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             draw_layer(&f, LAYER_OBJ, &pr->obj[p * 2], false);
             draw_layer(&f, LAYER_OBJ, &pr->obj[p * 2 + 1], true);
             if (battle_pixel_ui) {
+                /* The extended HUD boxes sit in the physical side columns,
+                 * outside DS WIN0/WIN1 rectangles. In those columns the
+                 * stencil region is WINOUT (region 0); let OBJ through there
+                 * without changing the original window mask or draw order. */
+                kj_g2d_fx side_fx = f;
+                side_fx.region_enable[0] |= (uint8_t)(1u << LAYER_OBJ);
+                const int side_y0 = kj_g2d_phys_y(&battle_ui_target, c->y0);
+                const int side_y1 = kj_g2d_phys_y(&battle_ui_target, c->y1);
+                const int native_left = kj_g2d_phys_x(&battle_ui_target, 0);
+                const int native_right = kj_g2d_phys_x(&battle_ui_target, 256);
+                kj_gpu_scissor(display_target->width, 0, side_y0, native_left, side_y1);
+                draw_layer(&side_fx, LAYER_OBJ, &pr->obj[p * 2], false);
+                draw_layer(&side_fx, LAYER_OBJ, &pr->obj[p * 2 + 1], true);
+                kj_gpu_scissor(display_target->width, native_right, side_y0,
+                               display_target->width, side_y1);
+                draw_layer(&side_fx, LAYER_OBJ, &pr->obj[p * 2], false);
+                draw_layer(&side_fx, LAYER_OBJ, &pr->obj[p * 2 + 1], true);
+                restore_2d_state_mode(c, sx0, true);
                 c->target = display_target;
                 sx0 = (int)display_target->offset_x;
                 restore_2d_state(c, sx0);

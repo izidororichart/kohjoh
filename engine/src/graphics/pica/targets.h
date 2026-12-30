@@ -16,6 +16,9 @@ typedef struct kj_target {
     /* 2D interface projection. Kept at the legacy mapping in every mode:
      * dialogue, banners and menus must not shrink with the world. */
     float scale;
+    /* Optional independent vertical scale for background-only passes. Zero
+     * means use `scale`; battler sprites and interface layers stay square. */
+    float scale_y;
     float offset_x;
     float offset_y; /* 2D interface vertical centring; zero for the normal mapping. */
     /* World projection. Authoritative for 3D geometry drawn into this target;
