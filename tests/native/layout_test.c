@@ -128,9 +128,9 @@ static void test_battle_native_canvas(void) {
     int out[KJ_LAYOUT_MAX_COLS];
     bool unsupported;
     const uint32_t active = kj_layout_active(state.rows[0], state.row_count[0], &bg, 160);
-    const int n = kj_layout_segments_range(state.rows[0], state.row_count[0], active, &bg,
-                                           KJ_LAYOUT_BATTLE_LEFT, KJ_LAYOUT_BATTLE_RIGHT,
-                                           seg, &unsupported);
+    const int n =
+        kj_layout_segments_range(state.rows[0], state.row_count[0], active, &bg,
+                                 KJ_LAYOUT_BATTLE_LEFT, KJ_LAYOUT_BATTLE_RIGHT, seg, &unsupported);
     assert(!unsupported && n == 3);
     for (int i = 0; i < KJ_LAYOUT_MAX_COLS; ++i) {
         out[i] = NONE;
@@ -157,8 +157,7 @@ static void test_battle_native_canvas(void) {
     const uint32_t dialogue_active = kj_layout_active(state.rows[0], state.row_count[0], &bg, 160);
     const int dialogue_n =
         kj_layout_segments_range(state.rows[0], state.row_count[0], dialogue_active, &bg,
-                                 KJ_LAYOUT_BATTLE_LEFT, KJ_LAYOUT_BATTLE_RIGHT,
-                                 seg, &unsupported);
+                                 KJ_LAYOUT_BATTLE_LEFT, KJ_LAYOUT_BATTLE_RIGHT, seg, &unsupported);
     assert(!unsupported && dialogue_n == 1);
     assert(seg[0].s0 == 0 && seg[0].s1 == 256);
 }

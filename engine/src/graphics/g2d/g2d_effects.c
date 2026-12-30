@@ -198,6 +198,8 @@ void kj_g2d_write_windows(const kj_g2d_span *c) {
             kj_g2d_open_wide_3d_scissor(c);
         }
         if (!battle_native_ui && (c->nrows || wide_3d(c) || c->edge_stretch)) {
+            const int wide_left = -64;
+            const int wide_right = 320;
             const int n = nx;
             for (int i = 0; i < n; ++i) {
                 if (xs[i][0] >= xs[i][1]) {
