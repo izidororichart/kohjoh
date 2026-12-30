@@ -178,6 +178,14 @@ void kj_g2d_write_windows(const kj_g2d_span *c) {
             ys[ny][0] = 0;
             ys[ny++][1] = y2;
         }
+        /* The battle dialogue window often stops at the frame's inset
+         * border (around columns 4..251). Its mask must follow the frame's
+         * repeated edge columns out to the full native 1x canvas. */
+        if (battle_native_ui && y1 <= 144 && y2 >= 192 && x1 <= 8 && x2 >= 248) {
+            xs[0][0] = KJ_LAYOUT_BATTLE_LEFT;
+            xs[0][1] = KJ_LAYOUT_BATTLE_RIGHT;
+            nx = 1;
+        }
         /* Wide top screen: a window that reaches a DS screen edge runs on
          * across the side columns, so wipes and covers closing in from the
          * edges hide the widened picture too. The side columns get their

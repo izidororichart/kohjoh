@@ -118,17 +118,19 @@ static void test_screen_fill_scrolled(void) {
 }
 
 static void test_battle_native_canvas(void) {
-    const kj_layout_row rows[] = {
-        {KJ_LAYOUT_FILL, 2 | KJ_LAYOUT_SCREEN, 144, 192, KJ_LAYOUT_BATTLE_LEFT, 0, 0, 0},
-        {KJ_LAYOUT_FILL, 2 | KJ_LAYOUT_SCREEN, 144, 192, 256, KJ_LAYOUT_BATTLE_RIGHT, 0, 255},
-    };
+    kj_screen_state state;
+    memset(&state, 0, sizeof(state));
+    kj_layouts_for(KJ_SCREEN_BATTLE, &state);
+    assert(state.row_count[0] == 4 && state.rows[0] != NULL);
+
     kj_layout_bg bg = {1, 0, 0, 256, 256};
     kj_layout_seg seg[KJ_LAYOUT_MAX_SEGS];
     int out[KJ_LAYOUT_MAX_COLS];
     bool unsupported;
-    const uint32_t active = kj_layout_active(rows, 2, &bg, 160);
-    const int n = kj_layout_segments_range(rows, 2, active, &bg, KJ_LAYOUT_BATTLE_LEFT,
-                                           KJ_LAYOUT_BATTLE_RIGHT, seg, &unsupported);
+    const uint32_t active = kj_layout_active(state.rows[0], state.row_count[0], &bg, 160);
+    const int n = kj_layout_segments_range(state.rows[0], state.row_count[0], active, &bg,
+                                           KJ_LAYOUT_BATTLE_LEFT, KJ_LAYOUT_BATTLE_RIGHT,
+                                           seg, &unsupported);
     assert(!unsupported && n == 3);
     for (int i = 0; i < KJ_LAYOUT_MAX_COLS; ++i) {
         out[i] = NONE;
@@ -141,13 +143,13 @@ static void test_battle_native_canvas(void) {
         }
     }
     for (int s = KJ_LAYOUT_BATTLE_LEFT; s < 0; ++s) {
-        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == 0);
+        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == 4);
     }
     for (int s = 0; s < 256; ++s) {
         assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == s);
     }
     for (int s = 256; s < KJ_LAYOUT_BATTLE_RIGHT; ++s) {
-        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == 255);
+        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == 251);
     }
 }
 
