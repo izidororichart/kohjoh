@@ -21,21 +21,21 @@
 
 #define KJ_CONFIG_MAX_FILE 4096
 
-static kj_field_scale s_active = KJ_FIELD_SCALE_LEGACY;
+static kj_field_scale s_active = KJ_FIELD_SCALE_1X;
 
 kj_config_status kj_config_parse(const char *text, size_t length, kj_field_scale *requested,
                                  kj_field_scale *effective) {
     bool found = false;
-    kj_field_scale chosen = KJ_FIELD_SCALE_LEGACY;
+    kj_field_scale chosen = KJ_FIELD_SCALE_1X;
     kj_keyvalue_reader r;
     const char *key, *value;
     size_t key_n, value_n;
 
     if (requested != NULL) {
-        *requested = KJ_FIELD_SCALE_LEGACY;
+        *requested = KJ_FIELD_SCALE_1X;
     }
     if (effective != NULL) {
-        *effective = KJ_FIELD_SCALE_LEGACY;
+        *effective = KJ_FIELD_SCALE_1X;
     }
     if (text == NULL) {
         return KJ_CONFIG_UNRECOGNIZED;
@@ -60,7 +60,7 @@ kj_config_status kj_config_parse(const char *text, size_t length, kj_field_scale
     }
 
     if (requested != NULL) {
-        *requested = found ? chosen : KJ_FIELD_SCALE_LEGACY;
+        *requested = found ? chosen : KJ_FIELD_SCALE_1X;
     }
     if (effective != NULL) {
         *effective = found ? chosen : KJ_FIELD_SCALE_LEGACY;
@@ -82,7 +82,7 @@ const char *kj_config_scale_name(kj_field_scale mode) {
 
 kj_config_status kj_config_load(const char *path, kj_field_scale *requested,
                                 kj_field_scale *effective) {
-    kj_field_scale want = KJ_FIELD_SCALE_LEGACY, use = KJ_FIELD_SCALE_LEGACY;
+    kj_field_scale want = KJ_FIELD_SCALE_1X, use = KJ_FIELD_SCALE_1X;
     kj_config_status status;
     char buf[KJ_CONFIG_MAX_FILE + 1];
     size_t got = 0;
@@ -118,7 +118,7 @@ kj_config_status kj_config_load(const char *path, kj_field_scale *requested,
     if (status == KJ_CONFIG_OK) {
         status = kj_config_parse(buf, got, &want, &use);
     } else {
-        want = use = KJ_FIELD_SCALE_LEGACY;
+        want = use = KJ_FIELD_SCALE_1X;
     }
 
     s_active = use;
