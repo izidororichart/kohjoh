@@ -63,7 +63,7 @@ kj_config_status kj_config_parse(const char *text, size_t length, kj_field_scale
         *requested = found ? chosen : KJ_FIELD_SCALE_1X;
     }
     if (effective != NULL) {
-        *effective = found ? chosen : KJ_FIELD_SCALE_LEGACY;
+        *effective = found ? chosen : KJ_FIELD_SCALE_1X;
     }
     return found ? KJ_CONFIG_OK : KJ_CONFIG_UNRECOGNIZED;
 }
@@ -88,10 +88,10 @@ kj_config_status kj_config_load(const char *path, kj_field_scale *requested,
     size_t got = 0;
 
     if (requested != NULL) {
-        *requested = KJ_FIELD_SCALE_LEGACY;
+        *requested = KJ_FIELD_SCALE_1X;
     }
     if (effective != NULL) {
-        *effective = KJ_FIELD_SCALE_LEGACY;
+        *effective = KJ_FIELD_SCALE_1X;
     }
     if (path == NULL) {
         status = KJ_CONFIG_MISSING;
