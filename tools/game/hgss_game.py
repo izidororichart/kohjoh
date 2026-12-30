@@ -326,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
             for src in hgss_sources.ctr_sources()]
         print(f"== compiling the 3DS-side runtime ({len(ctr_jobs)} files)", flush=True)
         ctr_objects, ctr_failed = hgss_compile.compile_objects(
-            tools["cc"], hgss_target.ctr_cflags(options, out), ctr_jobs,
+            tools["cc"], hgss_target.ctr_cflags(options, out, root), ctr_jobs,
             args.jobs, log_dir, args.keep_going)
         app_objects += ctr_objects
         app_failed += ctr_failed

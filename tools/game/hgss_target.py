@@ -212,7 +212,11 @@ def include_flags(root: Path, out: Path) -> list[str]:
     return hgss_includes(root, sdk, out / "gen")
 
 
-def ctr_cflags(options: BuildOptions, out: Path) -> list[str]:
+def ctr_cflags(options: BuildOptions, out: Path, root: Path) -> list[str]:
+    # The 3DS renderer includes nitro_port.h, whose public types come from the
+    # bootstrapped HGSS NitroSDK headers. Keep the SDK include tree available
+    # to the libctru-side engine as well as the DS-side game objects.
+    sdk, _ = nitro.make_shim(root)
     return ["-std=gnu11", "-O2", "-g", *FIRST_PARTY_WARNINGS, *SECTION_FLAGS,
             "-Wno-unused-function", *ARM_FLAGS, *game_defines(options),
             *(["-DHGSS_PROFILE_OFF"] if profile_mode() == "off" else []),
@@ -221,6 +225,7 @@ def ctr_cflags(options: BuildOptions, out: Path) -> list[str]:
             # first-party warning boundary instead of editing them.
             "-isystem", f"{hgss_toolchain.devkitpro() / 'libctru' / 'include'}",
             f"-I{hgss_toolchain.ENGINE / 'compat' / 'nitro' / 'include'}",
+            f"-I{sdk / 'include'}",
             f"-I{hgss_toolchain.ENGINE}",
             f"-I{hgss_toolchain.ENGINE / 'runtime'}", f"-I{out / 'gen'}"]
 
