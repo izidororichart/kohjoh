@@ -1024,7 +1024,7 @@ static void bind_bitmap_layer(const kj_g2d_span *c, int bg, const prepared *pr) 
                   -1.0f / ((float)tex->height * 16.0f), 0.0f, 1.0f);
 }
 
-static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool native_canvas) {
+static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool full_width) {
     if (c->capture) {
         /* The capture viewport clips the drawn region; no screen scissor. */
         kj_gpu_scissor_off();
@@ -1034,13 +1034,11 @@ static void restore_2d_state_mode(const kj_g2d_span *c, int sx0, bool native_can
         if (view_rows(c->view, c->y0, c->y1, &top, &bottom)) {
             kj_gpu_scissor(c->target->width, c->view->clip_x0, top, c->view->clip_x1, bottom);
         }
-    } else if (native_canvas) {
-        /* Battle UI uses a centred native 256x192 canvas. Text BG quads can
-         * still contain the extra columns emitted for a wide layout; clip
-         * every native layer and window mask to the actual DS canvas. */
-        kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, 0),
-                       kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, 256),
-                       kj_g2d_phys_y(c->target, c->y1));
+    } else if (full_width) {
+        /* Battle layers that deliberately span the 400-pixel top target:
+         * edge-anchored gauges and the dialogue frame's extended borders. */
+        kj_gpu_scissor(c->target->width, 0, kj_g2d_phys_y(c->target, c->y0),
+                       c->target->width, kj_g2d_phys_y(c->target, c->y1));
     } else if (c->nrows) {
         kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, KJ_LAYOUT_LEFT),
                        kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
@@ -1082,7 +1080,14 @@ static void draw_layer_wide(const kj_g2d_span *c, const kj_g2d_fx *f, int bg, co
         }
         kj_layout_seg seg[KJ_LAYOUT_MAX_SEGS];
         bool unsupported;
-        const int n = kj_layout_segments(c->rows, c->nrows, act, &g, seg, &unsupported);
+        const bool battle_native_canvas =
+            c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
+            c->in->screen.screen_id == KJ_SCREEN_BATTLE && c->target->scale == 1.0f;
+        const int n = battle_native_canvas
+                          ? kj_layout_segments_range(c->rows, c->nrows, act, &g,
+                                                     KJ_LAYOUT_BATTLE_LEFT, KJ_LAYOUT_BATTLE_RIGHT,
+                                                     seg, &unsupported)
+                          : kj_layout_segments(c->rows, c->nrows, act, &g, seg, &unsupported);
 #ifndef HGSS_PROFILE_OFF
         kj_g2d_counters.unsupported_modes += unsupported ? 1u : 0u;
         kj_g2d_counters.layout_segments += (uint32_t)n;
@@ -1219,7 +1224,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 sx0 = (int)battle_ui_target.offset_x;
                 restore_2d_state_mode(c, sx0, true);
             }
-            if (c->nrows && pr->bg_text[bg] && !battle_pixel_bg) {
+            if (c->nrows && pr->bg_text[bg]) {
                 draw_layer_wide(c, &f, bg, &pr->bg[bg]);
             } else if (c->nrows && !battle_pixel_bg) {
                 /* Affine and bitmap BGs keep the DS's 256 columns (no
@@ -1329,11 +1334,10 @@ static void screen_draw(int screen, int engine, const kj_frame_input *in, const 
     if (screen == KJ_SCREEN_TOP && view == NULL) {
         const kj_layout_row *rows = in->screen.rows[engine];
         uint32_t n = in->screen.row_count[engine];
-        (void)kj_layout_override_get(in->screen.screen_id, engine, &rows, &n);
-        /* Battle OBJs stay at their original DS OAM coordinates. The
-         * battle UI is rendered in a centred native canvas, so applying the
-         * widescreen HP-gauge offsets would push those sprites outside it. */
-        c.battle_obj_anchors = false;
+        bool overridden = kj_layout_override_get(in->screen.screen_id, engine, &rows, &n);
+        c.battle_obj_anchors = kj_port.wide_battle_gauges && !overridden && engine == 0 &&
+                               in->screen.screen_id == KJ_SCREEN_BATTLE &&
+                               !(kj_script_debug() & KJ_DEBUG_NO_LAYOUT);
         if (rows != NULL && n > 0 && !(kj_script_debug() & KJ_DEBUG_NO_LAYOUT)) {
             c.rows = rows;
             c.nrows = n < KJ_LAYOUT_MAX_ROWS ? n : KJ_LAYOUT_MAX_ROWS;

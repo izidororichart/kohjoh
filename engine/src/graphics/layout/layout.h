@@ -13,10 +13,15 @@
 
 #define KJ_LAYOUT_LEFT (-32)
 #define KJ_LAYOUT_RIGHT 288
-/* Text BG quads are emitted for screen columns [-64, 320) while a layout
- * is active, so every source column a segment names exists. */
-#define KJ_LAYOUT_SRC_LO (-64)
-#define KJ_LAYOUT_SRC_HI 320
+/* Battle UI is native 1x but spans the full 400-pixel top target: its
+ * centred DS canvas is extended by 72 columns on either side. */
+#define KJ_LAYOUT_BATTLE_LEFT (-72)
+#define KJ_LAYOUT_BATTLE_RIGHT 328
+/* Text BG quads cover both the regular wide layout and the native battle
+ * canvas, including a small allowance for fine horizontal scroll. */
+#define KJ_LAYOUT_SRC_LO (-80)
+#define KJ_LAYOUT_SRC_HI 336
+#define KJ_LAYOUT_MAX_COLS (KJ_LAYOUT_BATTLE_RIGHT - KJ_LAYOUT_BATTLE_LEFT)
 #define KJ_LAYOUT_MAX_SEGS 32
 
 /* Wide columns [s0, s1) show source screen columns: stretch = 0, sx + (s -
@@ -43,6 +48,10 @@ uint32_t kj_layout_active(const kj_layout_row *rows, uint32_t n, const kj_layout
  * maps scrolled far) or the segments overflowed. */
 int kj_layout_segments(const kj_layout_row *rows, uint32_t n, uint32_t active,
                        const kj_layout_bg *bg, kj_layout_seg *out, bool *unsupported);
+/* As above, for a caller-selected logical screen-column interval. */
+int kj_layout_segments_range(const kj_layout_row *rows, uint32_t n, uint32_t active,
+                             const kj_layout_bg *bg, int left, int right,
+                             kj_layout_seg *out, bool *unsupported);
 
 /* The x move of an OBJ whose middle is (cx, cy), from the OBJS rows. */
 int kj_layout_obj_dx(const kj_layout_row *rows, uint32_t n, int cx, int cy);

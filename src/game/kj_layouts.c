@@ -15,6 +15,10 @@
 #include "kj_bridge.h"
 #include "kj_layouts.h"
 
+/* Battle UI reaches the edges of the 400-pixel top screen at native 1x. */
+#define BATTLE_UI_LEFT (-72)
+#define BATTLE_UI_RIGHT 328
+
 #define MOVE(bgs, t, b, x0, x1, dx) {KJ_LAYOUT_MOVE, (bgs), (t), (b), (x0), (x1), (dx), 0}
 #define FILL(bgs, t, b, x0, x1, col) {KJ_LAYOUT_FILL, (bgs), (t), (b), (x0), (x1), 0, (col)}
 #define COPY(bgs, t, b, x0, x1, col) {KJ_LAYOUT_COPY, (bgs), (t), (b), (x0), (x1), 0, (col)}
@@ -117,9 +121,10 @@ static const kj_layout_row PC_BOX_B[] = {
 static const kj_layout_row BATTLE_A[] = {
     FILL(0x8 | KJ_LAYOUT_SCREEN, 0, 192, -32, 0, 0),
     FILL(0x8 | KJ_LAYOUT_SCREEN, 0, 192, 256, 288, 255),
-    /* The message box (BG1, lines 144-191) keeps the DS columns: a
-     * pillarboxed box reads better than one stretched to 400 px
-     * (maintainer's call, 2026-11-17; Unown widened it). */
+    /* Extend only the dialogue frame's outer columns. Text stays in the
+     * centred DS area at native 1x while the border reaches both screen edges. */
+    FILL(0x2 | KJ_LAYOUT_SCREEN, 144, 192, BATTLE_UI_LEFT, 0, 0),
+    FILL(0x2 | KJ_LAYOUT_SCREEN, 144, 192, 256, BATTLE_UI_RIGHT, 255),
 };
 
 /* Plain or gradient tops: the picture's own edge columns continue. */

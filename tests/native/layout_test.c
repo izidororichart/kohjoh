@@ -117,6 +117,40 @@ static void test_screen_fill_scrolled(void) {
     }
 }
 
+static void test_battle_native_canvas(void) {
+    const kj_layout_row rows[] = {
+        {KJ_LAYOUT_FILL, 2 | KJ_LAYOUT_SCREEN, 144, 192, KJ_LAYOUT_BATTLE_LEFT, 0, 0, 0},
+        {KJ_LAYOUT_FILL, 2 | KJ_LAYOUT_SCREEN, 144, 192, 256, KJ_LAYOUT_BATTLE_RIGHT, 0, 255},
+    };
+    kj_layout_bg bg = {1, 0, 0, 256, 256};
+    kj_layout_seg seg[KJ_LAYOUT_MAX_SEGS];
+    int out[KJ_LAYOUT_MAX_COLS];
+    bool unsupported;
+    const uint32_t active = kj_layout_active(rows, 2, &bg, 160);
+    const int n = kj_layout_segments_range(rows, 2, active, &bg, KJ_LAYOUT_BATTLE_LEFT,
+                                           KJ_LAYOUT_BATTLE_RIGHT, seg, &unsupported);
+    assert(!unsupported && n == 3);
+    for (int i = 0; i < KJ_LAYOUT_MAX_COLS; ++i) {
+        out[i] = NONE;
+    }
+    for (int k = 0; k < n; ++k) {
+        for (int s = seg[k].s0; s < seg[k].s1; ++s) {
+            assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == NONE);
+            out[s - KJ_LAYOUT_BATTLE_LEFT] =
+                seg[k].stretch ? seg[k].sx : seg[k].sx + (s - seg[k].s0);
+        }
+    }
+    for (int s = KJ_LAYOUT_BATTLE_LEFT; s < 0; ++s) {
+        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == 0);
+    }
+    for (int s = 0; s < 256; ++s) {
+        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == s);
+    }
+    for (int s = 256; s < KJ_LAYOUT_BATTLE_RIGHT; ++s) {
+        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == 255);
+    }
+}
+
 static void test_wrap(void) {
     const kj_layout_row r[] = {{KJ_LAYOUT_WRAP, 1 | KJ_LAYOUT_SCREEN, 0, 192, 0, 0, 0, 0}};
     kj_layout_bg bg = {0, 37, 0, 256, 256};
@@ -168,6 +202,7 @@ int main(void) {
     test_fill_copy();
     test_scroll_picture_coords();
     test_screen_fill_scrolled();
+    test_battle_native_canvas();
     test_wrap();
     test_tables();
     puts("layout_test: ok");
