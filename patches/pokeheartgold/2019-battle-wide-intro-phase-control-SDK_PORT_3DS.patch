@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenAI <noreply@openai.com>
+Date: Wed, 30 Dec 2026 13:30:00 -0300
+Subject: [PATCH] battle: scope wide rendering to the initial entrance sequence
+
+The opening presentation uses the expanded viewport while trainer/Pokemon
+sprites slide in. Once the player's command-selection screen is initialized,
+restore the native battle crop and keep later switches from reopening it.
+---
+ src/battle/battle_controller_opponent.c | 12 ++++++++++++
+ src/battle/battle_controller_player.c   |  9 +++++++++
+ 2 files changed, 21 insertions(+)
+
+diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
+--- a/src/battle/battle_controller_opponent.c
++++ b/src/battle/battle_controller_opponent.c
+@@ -1,5 +1,8 @@
+ #include "battle/battle_controller_opponent.h"
+ 
+ #include "global.h"
++#ifdef SDK_PORT_3DS
++#include <nitro_port.h>
++#endif
+ 
+ #include "constants/abilities.h"
+@@ -1386,2 +1389,5 @@
+ static void BattleControllerOpponent_PlayEncounterAnimation(BattleSystem *battleSystem, OpponentData *opponentData) {
++#ifdef SDK_PORT_3DS
++    NitroPort_BattleIntroSet(FALSE);
++#endif
+     BattleSystem_SetRandTemp(battleSystem, ((BattleControllerPacketEncounterAnimation *)OPPONENT_COMMAND(opponentData))->randTemp);
+@@ -1393,3 +1399,6 @@
+ static void BattleControllerOpponent_PokemonEncounter(BattleSystem *battleSystem, OpponentData *opponentData) {
++#ifdef SDK_PORT_3DS
++    NitroPort_BattleIntroSet(TRUE);
++#endif
+     OpponentData_PokemonEncounter(battleSystem, opponentData, OPPONENT_COMMAND(opponentData));
+     OpponentData_ClearCommand(opponentData);
+@@ -1424,3 +1433,6 @@
+ static void BattleControllerOpponent_TrainerEncounter(BattleSystem *battleSystem, OpponentData *opponentData) {
++#ifdef SDK_PORT_3DS
++    NitroPort_BattleIntroSet(TRUE);
++#endif
+     OpponentData_TrainerEncounter(battleSystem, opponentData, OPPONENT_COMMAND(opponentData));
+     OpponentData_ClearCommand(opponentData);
+diff --git a/src/battle/battle_controller_player.c b/src/battle/battle_controller_player.c
+--- a/src/battle/battle_controller_player.c
++++ b/src/battle/battle_controller_player.c
+@@ -1,5 +1,8 @@
+ #include "battle/battle_controller_player.h"
+ 
+ #include "global.h"
++#ifdef SDK_PORT_3DS
++#include <nitro_port.h>
++#endif
+ 
+ #include "constants/abilities.h"
+@@ -213,2 +216,5 @@
+ static void BattleControllerPlayer_StartEncounter(BattleSystem *battleSystem, BattleContext *ctx) {
++#ifdef SDK_PORT_3DS
++    NitroPort_BattleIntroBegin();
++#endif
+     ReadBattleScriptFromNarc(ctx, NARC_a_0_0_1, BATTLE_SUBSCRIPT_START_ENCOUNTER);
+@@ -245,3 +248,6 @@
+ static void BattleControllerPlayer_SelectionScreenInit(BattleSystem *battleSystem, BattleContext *ctx) {
++#ifdef SDK_PORT_3DS
++    NitroPort_BattleIntroEnd();
++#endif
+     int battlerId;
+     int maxBattlers = BattleSystem_GetMaxBattlers(battleSystem);
+-- 
+2.50.0

@@ -11,10 +11,9 @@ painted into, and keep the box off the screen until it has its colours.
 ---
  include/battle/battle_main.h            |   5 ++
  src/battle/battle_022378C0.c            |   3 +
- src/battle/battle_anim_system.c         |  18 ++++
  src/battle/battle_controller_opponent.c |  14 +++
  src/battle/battle_main.c                | 112 ++++++++++++++++++++++++
- 5 files changed, 152 insertions(+)
+ 4 files changed, 134 insertions(+)
 
 diff --git a/include/battle/battle_main.h b/include/battle/battle_main.h
 index 6831a64..98ed842 100644
@@ -46,70 +45,6 @@ index 31f0716..9489f43 100644
  
      GX_SetVisibleWnd(GX_WNDMASK_NONE);
      GXS_SetVisibleWnd(GX_WNDMASK_NONE);
-diff --git a/src/battle/battle_anim_system.c b/src/battle/battle_anim_system.c
-index 0cb3e5b..d172c2e 100644
---- a/src/battle/battle_anim_system.c
-+++ b/src/battle/battle_anim_system.c
-@@ -7,6 +7,9 @@
- #include "battle/battle_anim_emitter.h"
- #include "battle/battle_anim_internal.h"
- #include "battle/battle_controller.h"
-+#ifdef SDK_PORT_3DS
-+#include "battle/battle_main.h"
-+#endif
- #include "battle/battle_system.h"
- 
- #include "assert.h"
-@@ -2056,6 +2059,9 @@ static void BattleAnimBackground_LoadGraphics(BattleAnimBgSwitchWork *work, Batt
-     }
-     member = BattleAnimSystem_GetBackgroundFile(bgId, screen);
-     GfGfxLoader_LoadScrnData(NARC_a_0_0_7, member, system->bgConfig, layer, 0, 0, TRUE, system->heapId);
-+#ifdef SDK_PORT_3DS
-+    BattleBg_ContinueBelowScreen(system->bgConfig, layer);
-+#endif
- }
- 
- static BOOL BattleAnimBackground_HasEffectFlags(u32 flags, u32 mask) {
-@@ -2240,6 +2246,9 @@ static BOOL BattleAnimBackground_BlendOut(SysTask *task, BattleAnimBgSwitchWork
-             PaletteData_LoadNarc(work->system->paletteData, work->system->battleBg.narcId, work->system->battleBg.paletteMember, work->system->heapId, PLTTBUF_MAIN_BG, work->system->battleBg.paletteCount << 5, work->system->battleBg.palettePos);
-         }
-         GfGfxLoader_LoadScrnData(work->system->battleBg.narcId, work->system->battleBg.screenMember, work->system->bgConfig, GF_BG_LYR_MAIN_3, 0, 0, TRUE, work->system->heapId);
-+#ifdef SDK_PORT_3DS
-+        BattleBg_ContinueBelowScreen(work->system->bgConfig, GF_BG_LYR_MAIN_3);
-+#endif
-         work->step++;
-         break;
-     case BG_BLEND_OUT_STEP_RESET_LAYER:
-@@ -2333,6 +2342,9 @@ static BOOL BattleAnimBackground_FadeOut(SysTask *task, BattleAnimBgSwitchWork *
-             PaletteData_LoadNarc(work->system->paletteData, work->system->battleBg.narcId, work->system->battleBg.paletteMember, work->system->heapId, PLTTBUF_MAIN_BG, work->system->battleBg.paletteCount << 5, work->system->battleBg.palettePos);
-         }
-         GfGfxLoader_LoadScrnData(work->system->battleBg.narcId, work->system->battleBg.screenMember, work->system->bgConfig, GF_BG_LYR_MAIN_3, 0, 0, TRUE, work->system->heapId);
-+#ifdef SDK_PORT_3DS
-+        BattleBg_ContinueBelowScreen(work->system->bgConfig, GF_BG_LYR_MAIN_3);
-+#endif
-         ToggleBgLayer(GF_BG_LYR_MAIN_3, GF_PLANE_TOGGLE_ON);
-         work->step++;
-         // fallthrough
-@@ -2650,6 +2662,9 @@ static void BattleAnimBackground_LoadBattleBgToLayer(BattleAnimSystem *system, G
-         BattleAnimSystem_LoadBattleBgTiles(system, layer);
-     }
-     GfGfxLoader_LoadScrnData(system->battleBg.narcId, system->battleBg.screenMember, system->bgConfig, layer, 0, 0, TRUE, system->heapId);
-+#ifdef SDK_PORT_3DS
-+    BattleBg_ContinueBelowScreen(system->bgConfig, layer);
-+#endif
- }
- 
- void BattleAnimBackground_ResetLayer(BattleAnimSystem *system, GFBgLayer layer) {
-@@ -2824,6 +2839,9 @@ static void BattleAnimScriptCmd_SetBackground(BattleAnimSystem *system) {
-     }
-     member = BattleAnimSystem_GetBackgroundFile(bgId, screen);
-     GfGfxLoader_LoadScrnData(NARC_a_0_0_7, member, system->bgConfig, GF_BG_LYR_MAIN_3, 0, 0, TRUE, system->heapId);
-+#ifdef SDK_PORT_3DS
-+    BattleBg_ContinueBelowScreen(system->bgConfig, GF_BG_LYR_MAIN_3);
-+#endif
-     ToggleBgLayer(GF_BG_LYR_MAIN_3, GF_PLANE_TOGGLE_ON);
-     Heap_Free(work);
- }
 diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
 index 17cf81d..91ea216 100644
 --- a/src/battle/battle_controller_opponent.c

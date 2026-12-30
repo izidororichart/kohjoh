@@ -12,6 +12,7 @@
 #include "graphics/g2d/g2d.h"
 #include "graphics/resources/atlas.h"
 
+#include <nitro_port.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -603,8 +604,15 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
             } else {
                 x += kj_layout_obj_dx(c->rows, c->nrows, x + bw / 2, y + bh / 2);
             }
-            x_lo = c->battle_obj_anchors ? KJ_LAYOUT_BATTLE_LEFT : KJ_LAYOUT_LEFT;
-            x_hi = c->battle_obj_anchors ? KJ_LAYOUT_BATTLE_RIGHT : KJ_LAYOUT_RIGHT;
+            if (c->battle_obj_anchors && NitroPort_BattleIntroActive()) {
+                /* Keep trainer/send-out sprites alive while they slide in from
+                 * outside the DS canvas; the physical scissor still clips output. */
+                x_lo = -256;
+                x_hi = 512;
+            } else {
+                x_lo = c->battle_obj_anchors ? KJ_LAYOUT_BATTLE_LEFT : KJ_LAYOUT_LEFT;
+                x_hi = c->battle_obj_anchors ? KJ_LAYOUT_BATTLE_RIGHT : KJ_LAYOUT_RIGHT;
+            }
         }
         if (y >= c->y1 || y + bh <= c->y0 || x >= x_hi || x + bw <= x_lo) {
             continue;

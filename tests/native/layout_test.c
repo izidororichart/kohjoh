@@ -142,10 +142,14 @@ static void test_battle_native_canvas(void) {
                 seg[k].stretch ? seg[k].sx : seg[k].sx + (s - seg[k].s0);
         }
     }
-    for (int s = KJ_LAYOUT_BATTLE_LEFT; s < KJ_LAYOUT_BATTLE_RIGHT; ++s) {
-        /* WRAP continues the map at native pixel width; it must not
-         * stretch column 0/255 across the physical side bands. */
+    for (int s = KJ_LAYOUT_BATTLE_LEFT; s < 0; ++s) {
+        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == NONE);
+    }
+    for (int s = 0; s < 256; ++s) {
         assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == s);
+    }
+    for (int s = 256; s < KJ_LAYOUT_BATTLE_RIGHT; ++s) {
+        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == NONE);
     }
 
     /* The dialogue has no side-fill rows: it remains the native 256 columns. */

@@ -133,6 +133,11 @@ BOOL NitroPort_EngineAOnTop(void);
 /* Track per-OAM-entry offsets for wide-layout sprites. The returned array
  * contains 128 entries for engine A followed by 128 for engine B. */
 void NitroPort_WideObjScope(int dx);
+/* Wide battle framing is armed only for the opening trainer/Pokemon entrance. */
+void NitroPort_BattleIntroBegin(void);
+void NitroPort_BattleIntroSet(BOOL active);
+void NitroPort_BattleIntroEnd(void);
+BOOL NitroPort_BattleIntroActive(void);
 void NitroPort_WideObjEntry(unsigned engine, unsigned slot);
 void NitroPort_WideObjCommit(unsigned engine, unsigned first, unsigned last);
 void NitroPort_WideObjReset(unsigned engine, unsigned first, unsigned last);

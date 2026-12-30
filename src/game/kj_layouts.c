@@ -15,10 +15,6 @@
 #include "kj_bridge.h"
 #include "kj_layouts.h"
 
-/* Battle UI reaches the edges of the 400-pixel top screen at native 1x. */
-#define BATTLE_UI_LEFT (-72)
-#define BATTLE_UI_RIGHT 328
-
 #define MOVE(bgs, t, b, x0, x1, dx) {KJ_LAYOUT_MOVE, (bgs), (t), (b), (x0), (x1), (dx), 0}
 #define FILL(bgs, t, b, x0, x1, col) {KJ_LAYOUT_FILL, (bgs), (t), (b), (x0), (x1), 0, (col)}
 #define COPY(bgs, t, b, x0, x1, col) {KJ_LAYOUT_COPY, (bgs), (t), (b), (x0), (x1), 0, (col)}
@@ -108,15 +104,11 @@ static const kj_layout_row PC_BOX_B[] = {
     OBJS(0, 192, 0, 256, -32),
 };
 
-/* Battle (engine A on top: BG0 3D battlers, BG1 the dialogue frame and
- * text, BG3 the terrain/animation backdrop; battle_main.c and
- * battle_anim_system.c can reload BG3 during moves). The BG extends into
- * the side columns by continuing its map, not repeating a single edge column:
- * edge-column stretching distorts the ground/platform artwork. HP boxes are
- * tagged separately and placed slightly inside the physical edges. The
- * dialogue remains native-width and bottom-aligned. */
+/* Battle: preserve BG3's native map. The zero-offset OBJS row selects the
+ * battle-specific HP-box anchors without repeating terrain/platform artwork
+ * into the widescreen side columns. */
 static const kj_layout_row BATTLE_A[] = {
-    WRAP(0x8 | KJ_LAYOUT_SCREEN, 0, 192),
+    OBJS(0, 192, 0, 256, 0),
 };
 
 /* Plain or gradient tops: the picture's own edge columns continue. */

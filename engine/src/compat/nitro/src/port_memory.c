@@ -40,6 +40,28 @@ static int8_t s_oam_pending[2][128];
 static int8_t s_oam_active[256];
 static u8 s_oam_attrs[2][128][6];
 static int s_oam_draw_dx;
+static BOOL s_battle_intro_active;
+static BOOL s_battle_intro_closed = TRUE;
+
+void NitroPort_BattleIntroBegin(void) {
+    s_battle_intro_active = FALSE;
+    s_battle_intro_closed = FALSE;
+}
+
+void NitroPort_BattleIntroSet(BOOL active) {
+    if (!s_battle_intro_closed) {
+        s_battle_intro_active = active ? TRUE : FALSE;
+    }
+}
+
+void NitroPort_BattleIntroEnd(void) {
+    s_battle_intro_active = FALSE;
+    s_battle_intro_closed = TRUE;
+}
+
+BOOL NitroPort_BattleIntroActive(void) {
+    return s_battle_intro_active;
+}
 
 void NitroPort_WideObjScope(int dx) {
     s_oam_draw_dx = dx;

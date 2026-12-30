@@ -40,6 +40,8 @@
 #include "graphics/layout/override.h"
 #include "graphics/pica/gpu.h"
 #include "graphics/pica/offscreen.h"
+
+#include <nitro_port.h>
 #include "graphics/pica/targets.h"
 #include "graphics/resources/atlas.h"
 #include "runtime/kj_field_view.h"
@@ -1122,32 +1124,25 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
     const bool battle_pixel_ui = c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
                                  c->in->screen.screen_id == KJ_SCREEN_BATTLE &&
                                  c->view == NULL && !c->capture;
+    const bool battle_intro_wide = battle_pixel_ui && NitroPort_BattleIntroActive();
     kj_target battle_ui_target = *display_target;
     kj_target battle_dialog_target = battle_ui_target;
     kj_target battle_bg_target = battle_ui_target;
-    kj_target battle_bg_top_target = battle_ui_target;
-    kj_target battle_bg_bottom_target = battle_ui_target;
     if (battle_pixel_ui) {
-        /* Move the battle scene down as a unit; the dialogue stays fixed. */
-        const float scene_shift_y = 12.0f;
+        /* Lower battlers/platforms nearer to the dialogue; the dialogue itself
+         * remains anchored to the physical bottom. */
+        const float scene_shift_y = 20.0f;
         battle_ui_target.scale = 1.0f;
         battle_ui_target.scale_y = 1.0f;
         battle_ui_target.offset_x = (display_target->width - 256.0f) * 0.5f;
         battle_ui_target.offset_y = (display_target->height - 192.0f) * 0.5f + scene_shift_y;
-        /* Keep the dialogue at native width, aligned to the physical bottom. */
         battle_dialog_target = battle_ui_target;
         battle_dialog_target.offset_y = (float)(display_target->height - 192);
-        /* BG3 is 1x too. Extend only its top and bottom edge bands with native
-         * pixels rather than scaling the whole layer (battle animations also
-         * load their graphics into BG3). */
+        /* BG3 stays 1x and centered. Do not copy/repeat its top or bottom rows. */
         battle_bg_target = battle_ui_target;
+        battle_bg_target.offset_y = (display_target->height - 192.0f) * 0.5f;
         battle_bg_target.scale_y = 1.0f;
-        battle_bg_top_target = battle_bg_target;
-        battle_bg_top_target.offset_y = 0.0f;
-        battle_bg_bottom_target = battle_bg_target;
-        battle_bg_bottom_target.offset_y = (float)(display_target->height - 192);
-        /* The side columns are WINOUT outside the DS canvas. Let battle OBJ
-         * sprites pass there in the normal priority pass, not a duplicate pass. */
+        /* Battle OBJ sprites may occupy WINOUT side columns. */
         f.region_enable[0] |= (uint8_t)(1u << LAYER_OBJ);
     }
 
@@ -1193,10 +1188,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
     for (int p = 3; p >= 0; --p) {
         for (int bg = 3; bg >= 0; --bg) {
             const uint16_t bgcnt = r16(c->regs, 0x08 + 2 * bg);
-            const int layer_priority = battle_pixel_ui && bg == 3
-                                           ? (r16(c->regs, 0x08) & 3)
-                                           : (bgcnt & 3);
-            if (!(layers_on & (1u << bg)) || layer_priority != p) {
+            if (!(layers_on & (1u << bg)) || (bgcnt & 3) != p) {
                 continue;
             }
             if (bg == 0 && bg0_3d) {
@@ -1209,10 +1201,10 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                         kj_field_view_current()->effective_mode == KJ_FIELD_VIEW_2X;
                     if (world_2x) {
                         kj_offscreen_begin_world(0);
-                    } else if (battle_pixel_ui) {
-                        /* Widen the scenery, not battler models: keep battle
-                         * BG0 inside the native 256px canvas during both the
-                         * encounter intro and the active battle. */
+                    } else if (battle_pixel_ui && !battle_intro_wide) {
+                        /* Once the opening/send-out sequence completes, crop
+                         * battlers to the native DS canvas. Keep the full
+                         * viewport visible during trainer/Pokemon entrances. */
                         kj_gpu_scissor(display_target->width,
                                        kj_g2d_phys_x(&battle_ui_target, 0), 0,
                                        kj_g2d_phys_x(&battle_ui_target, 256),
@@ -1226,7 +1218,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                     if (battle_pixel_ui) {
                         /* Align the battlers with the lowered OBJ platforms;
                          * the message box is composed later and stays fixed. */
-                        shifted.world.offset_y += 12.0f;
+                        shifted.world.offset_y += 20.0f;
                     }
                     if (c->nrows) {
                         const float dx = (float)kj_layout_shift3d(c->rows, c->nrows);
@@ -1257,9 +1249,8 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             if (!pr->bg_ok[bg]) {
                 continue;
             }
-            /* BG1 is the dialogue (bottom-aligned); BG3 carries the
-             * terrain/platform art (native 1x with edge-column continuation).
-             * They share the native horizontal canvas but not the Y offset. */
+            /* BG1 is the dialogue (bottom-aligned); BG3 is the native
+             * backdrop/animation layer with its own vertical anchor. */
             const bool battle_pixel_bg = battle_pixel_ui && (bg == 1 || bg == 2 || bg == 3);
             if (battle_pixel_bg) {
                 c->target = bg == 1 ? &battle_dialog_target
@@ -1311,20 +1302,6 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                                kj_g2d_phys_y(c->target, c->y1));
                 draw_layer(&f, bg, &pr->band[bg], false);
                 restore_2d_state(c, sx0);
-            }
-            if (battle_pixel_bg && bg == 3 && pr->bg_text[bg] && c->y0 == 0 && c->y1 == 192) {
-                /* The physical top is 240px high. Copy the top 36px and the
-                 * last 12px of BG3 into the margins at native scale; the
-                 * message box covers the middle of the lower extension. */
-                kj_g2d_span edge_span = *c;
-                edge_span.target = &battle_bg_top_target;
-                edge_span.y0 = 0;
-                edge_span.y1 = 36;
-                draw_layer_wide(&edge_span, &f, bg, &pr->bg[bg]);
-                edge_span.target = &battle_bg_bottom_target;
-                edge_span.y0 = 180;
-                edge_span.y1 = 192;
-                draw_layer_wide(&edge_span, &f, bg, &pr->bg[bg]);
             }
             if (battle_pixel_bg) {
                 c->target = display_target;
