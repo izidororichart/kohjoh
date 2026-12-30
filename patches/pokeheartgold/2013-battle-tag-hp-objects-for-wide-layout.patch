@@ -63,14 +63,14 @@ diff --git a/src/battle/battle_hp_bar.c b/src/battle/battle_hp_bar.c
 +    case HP_BAR_TYPE_SINGLE_ENEMY:
 +    case HP_BAR_TYPE_DOUBLE_ENEMY_LHS:
 +    case HP_BAR_TYPE_DOUBLE_ENEMY_RHS:
-+        hpBar->boxObj->sprite->wideHpOffset = -32;
++        hpBar->boxObj->sprite->wideHpOffset = -24;
 +        break;
 +    case HP_BAR_TYPE_SINGLE_PLAYER:
 +    case HP_BAR_TYPE_DOUBLE_PLAYER_LHS:
 +    case HP_BAR_TYPE_DOUBLE_PLAYER_RHS:
 +    case HP_BAR_TYPE_SAFARI:
 +    case HP_BAR_TYPE_PALPARK:
-+        hpBar->boxObj->sprite->wideHpOffset = 32;
++        hpBar->boxObj->sprite->wideHpOffset = 24;
 +        break;
 +    }
 +#endif

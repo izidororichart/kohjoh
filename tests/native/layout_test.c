@@ -121,7 +121,7 @@ static void test_battle_native_canvas(void) {
     kj_screen_state state;
     memset(&state, 0, sizeof(state));
     kj_layouts_for(KJ_SCREEN_BATTLE, &state);
-    assert(state.row_count[0] == 2 && state.rows[0] != NULL);
+    assert(state.row_count[0] == 1 && state.rows[0] != NULL);
 
     kj_layout_bg bg = {3, 0, 0, 256, 256};
     kj_layout_seg seg[KJ_LAYOUT_MAX_SEGS];
@@ -131,7 +131,7 @@ static void test_battle_native_canvas(void) {
     const int n =
         kj_layout_segments_range(state.rows[0], state.row_count[0], active, &bg,
                                  KJ_LAYOUT_BATTLE_LEFT, KJ_LAYOUT_BATTLE_RIGHT, seg, &unsupported);
-    assert(!unsupported && n == 3);
+    assert(!unsupported && n == 1);
     for (int i = 0; i < KJ_LAYOUT_MAX_COLS; ++i) {
         out[i] = NONE;
     }
@@ -142,14 +142,10 @@ static void test_battle_native_canvas(void) {
                 seg[k].stretch ? seg[k].sx : seg[k].sx + (s - seg[k].s0);
         }
     }
-    for (int s = KJ_LAYOUT_BATTLE_LEFT; s < 0; ++s) {
-        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == 0);
-    }
-    for (int s = 0; s < 256; ++s) {
+    for (int s = KJ_LAYOUT_BATTLE_LEFT; s < KJ_LAYOUT_BATTLE_RIGHT; ++s) {
+        /* WRAP continues the map at native pixel width; it must not
+         * stretch column 0/255 across the physical side bands. */
         assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == s);
-    }
-    for (int s = 256; s < KJ_LAYOUT_BATTLE_RIGHT; ++s) {
-        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == 255);
     }
 
     /* The dialogue has no side-fill rows: it remains the native 256 columns. */

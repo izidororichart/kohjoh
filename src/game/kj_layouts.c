@@ -109,17 +109,14 @@ static const kj_layout_row PC_BOX_B[] = {
 };
 
 /* Battle (engine A on top: BG0 3D battlers, BG1 the dialogue frame and
- * text, BG3 the terrain backdrop; battle_main.c Battle_InitBackgrounds).
- * The HP boxes are OBJs and move to the outer edges (Unown's wide_boxes,
- * done at emission so the DS OAM is untouched): the enemy box (upper left)
- * 32 DS px left, the player box (right, above the dialogue) 32 DS px right. The
- * platforms are OBJs too but their middles lie outside both boxes. BG3's
- * terrain stays native 1x; only its outermost columns continue to the
- * physical edges. The dialogue box stays native width and is bottom-aligned.
- * Lines and columns measured in LOTUS (Route 29 wild battle, 2026-11-17). */
+ * text, BG3 the terrain/animation backdrop; battle_main.c and
+ * battle_anim_system.c can reload BG3 during moves). The BG extends into
+ * the side columns by continuing its map, not repeating a single edge column:
+ * edge-column stretching distorts the ground/platform artwork. HP boxes are
+ * tagged separately and placed slightly inside the physical edges. The
+ * dialogue remains native-width and bottom-aligned. */
 static const kj_layout_row BATTLE_A[] = {
-    FILL(0x8 | KJ_LAYOUT_SCREEN, 0, 192, BATTLE_UI_LEFT, 0, 0),
-    FILL(0x8 | KJ_LAYOUT_SCREEN, 0, 192, 256, BATTLE_UI_RIGHT, 255),
+    WRAP(0x8 | KJ_LAYOUT_SCREEN, 0, 192),
 };
 
 /* Plain or gradient tops: the picture's own edge columns continue. */
