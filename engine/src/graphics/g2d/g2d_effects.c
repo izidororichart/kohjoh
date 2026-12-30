@@ -141,6 +141,9 @@ void kj_g2d_open_wide_3d_scissor(const kj_g2d_span *c) {
 }
 
 void kj_g2d_write_windows(const kj_g2d_span *c) {
+    const bool battle_native_ui = c->screen == KJ_SCREEN_TOP && c->engine == 0 &&
+                                  c->in->screen.screen_id == KJ_SCREEN_BATTLE &&
+                                  c->view == NULL && !c->capture;
     kj_gpu_tev_vertex_color();
     C3D_DepthTest(false, GPU_ALWAYS, 0); /* stencil only: no colour or depth writes */
     C3D_AlphaTest(false, GPU_ALWAYS, 0);
@@ -182,8 +185,10 @@ void kj_g2d_write_windows(const kj_g2d_span *c) {
          * the Fly cut-in (field_move_cut_in.c) opens WIN0 from 254 to 255
          * and leaves only DS column 255 outside, a one-pixel edge column on
          * the DS that would otherwise become a strip of field mid-picture. */
-        kj_g2d_open_wide_3d_scissor(c);
-        if (c->nrows || wide_3d(c) || c->edge_stretch) {
+        if (!battle_native_ui) {
+            kj_g2d_open_wide_3d_scissor(c);
+        }
+        if (!battle_native_ui && (c->nrows || wide_3d(c) || c->edge_stretch)) {
             const int n = nx;
             for (int i = 0; i < n; ++i) {
                 if (xs[i][0] >= xs[i][1]) {
