@@ -121,9 +121,9 @@ static void test_battle_native_canvas(void) {
     kj_screen_state state;
     memset(&state, 0, sizeof(state));
     kj_layouts_for(KJ_SCREEN_BATTLE, &state);
-    assert(state.row_count[0] == 4 && state.rows[0] != NULL);
+    assert(state.row_count[0] == 2 && state.rows[0] != NULL);
 
-    kj_layout_bg bg = {1, 0, 0, 256, 256};
+    kj_layout_bg bg = {3, 0, 0, 256, 256};
     kj_layout_seg seg[KJ_LAYOUT_MAX_SEGS];
     int out[KJ_LAYOUT_MAX_COLS];
     bool unsupported;
@@ -143,14 +143,24 @@ static void test_battle_native_canvas(void) {
         }
     }
     for (int s = KJ_LAYOUT_BATTLE_LEFT; s < 0; ++s) {
-        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == 4);
+        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == 0);
     }
     for (int s = 0; s < 256; ++s) {
         assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == s);
     }
     for (int s = 256; s < KJ_LAYOUT_BATTLE_RIGHT; ++s) {
-        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == 251);
+        assert(out[s - KJ_LAYOUT_BATTLE_LEFT] == 255);
     }
+
+    /* The dialogue has no side-fill rows: it remains the native 256 columns. */
+    bg.bg = 1;
+    const uint32_t dialogue_active = kj_layout_active(state.rows[0], state.row_count[0], &bg, 160);
+    const int dialogue_n =
+        kj_layout_segments_range(state.rows[0], state.row_count[0], dialogue_active, &bg,
+                                 KJ_LAYOUT_BATTLE_LEFT, KJ_LAYOUT_BATTLE_RIGHT,
+                                 seg, &unsupported);
+    assert(!unsupported && dialogue_n == 1);
+    assert(seg[0].s0 == 0 && seg[0].s1 == 256);
 }
 
 static void test_wrap(void) {

@@ -112,19 +112,14 @@ static const kj_layout_row PC_BOX_B[] = {
  * text, BG3 the terrain backdrop; battle_main.c Battle_InitBackgrounds).
  * The HP boxes are OBJs and move to the outer edges (Unown's wide_boxes,
  * done at emission so the DS OAM is untouched): the enemy box (upper left)
- * 24 DS px left, the player box (right, above the dialogue) 24 DS px right. The
- * platforms are OBJs too but their middles lie outside both boxes. The
- * dialogue frame's edges move out and its interior continues; the text
- * stays where the DS draws it. Terrain bands continue by the screen's edge
- * columns (screen-relative: the intro scrolls BG3, #19).
+ * 32 DS px left, the player box (right, above the dialogue) 32 DS px right. The
+ * platforms are OBJs too but their middles lie outside both boxes. BG3's
+ * terrain stays native 1x; only its outermost columns continue to the
+ * physical edges. The dialogue box stays native width and is bottom-aligned.
  * Lines and columns measured in LOTUS (Route 29 wild battle, 2026-11-17). */
 static const kj_layout_row BATTLE_A[] = {
-    FILL(0x8 | KJ_LAYOUT_SCREEN, 0, 192, -32, 0, 0),
-    FILL(0x8 | KJ_LAYOUT_SCREEN, 0, 192, 256, 288, 255),
-    /* Repeat the actual frame-edge columns, not the transparent pixels
-     * outside the panel. Text stays centred at native 1x. */
-    FILL(0x2 | KJ_LAYOUT_SCREEN, 144, 192, BATTLE_UI_LEFT, 0, 4),
-    FILL(0x2 | KJ_LAYOUT_SCREEN, 144, 192, 256, BATTLE_UI_RIGHT, 251),
+    FILL(0x8 | KJ_LAYOUT_SCREEN, 0, 192, BATTLE_UI_LEFT, 0, 0),
+    FILL(0x8 | KJ_LAYOUT_SCREEN, 0, 192, 256, BATTLE_UI_RIGHT, 255),
 };
 
 /* Plain or gradient tops: the picture's own edge columns continue. */

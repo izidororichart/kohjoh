@@ -1123,10 +1123,15 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                                  c->in->screen.screen_id == KJ_SCREEN_BATTLE &&
                                  c->view == NULL && !c->capture;
     kj_target battle_ui_target = *display_target;
+    kj_target battle_dialog_target = battle_ui_target;
     if (battle_pixel_ui) {
         battle_ui_target.scale = 1.0f;
         battle_ui_target.offset_x = (display_target->width - 256.0f) * 0.5f;
         battle_ui_target.offset_y = (display_target->height - 192.0f) * 0.5f;
+        /* Keep the dialogue at native width, but align its 48-pixel-high
+         * window to the bottom of the 240-pixel physical screen. */
+        battle_dialog_target = battle_ui_target;
+        battle_dialog_target.offset_y = (float)(display_target->height - 192);
     }
 
     restore_2d_state(c, sx0);
@@ -1218,10 +1223,13 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             if (!pr->bg_ok[bg]) {
                 continue;
             }
-            const bool battle_pixel_bg = battle_pixel_ui && bg == 1;
+            /* BG1 is the dialogue (bottom-aligned); BG3 carries the
+             * terrain/platform art (native 1x with edge-column continuation).
+             * They share the native horizontal canvas but not the Y offset. */
+            const bool battle_pixel_bg = battle_pixel_ui && (bg == 1 || bg == 3);
             if (battle_pixel_bg) {
-                c->target = &battle_ui_target;
-                sx0 = (int)battle_ui_target.offset_x;
+                c->target = bg == 1 ? &battle_dialog_target : &battle_ui_target;
+                sx0 = (int)c->target->offset_x;
                 restore_2d_state_mode(c, sx0, true);
             }
             if (c->nrows && pr->bg_text[bg]) {
@@ -1277,9 +1285,8 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
         }
         if (pr->obj_ok) {
             if (battle_pixel_ui) {
-                /* The OBJ layer is 2D battle artwork: use the same native
-                 * DS canvas as the dialogue HUD. HP boxes retain the same
-                 * physical outer-edge positions as the existing wide layout. */
+                /* Battle OBJs use the centred native canvas; HP box and
+                 * arrow offsets reproduce the original wide-layout anchors. */
                 c->target = &battle_ui_target;
                 sx0 = (int)battle_ui_target.offset_x;
                 restore_2d_state_mode(c, sx0, true);

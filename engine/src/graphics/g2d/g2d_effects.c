@@ -178,32 +178,26 @@ void kj_g2d_write_windows(const kj_g2d_span *c) {
             ys[ny][0] = 0;
             ys[ny++][1] = y2;
         }
-        /* The battle dialogue window often stops at the frame's inset
-         * border (around columns 4..251). Its mask must follow the frame's
-         * repeated edge columns out to the full native 1x canvas. */
-        if (battle_native_ui && y1 <= 144 && y2 >= 192 && x1 <= 8 && x2 >= 248) {
-            xs[0][0] = KJ_LAYOUT_BATTLE_LEFT;
-            xs[0][1] = KJ_LAYOUT_BATTLE_RIGHT;
-            nx = 1;
+        /* The battle dialogue keeps its native 256-pixel width. Its
+         * mask alone follows the dialogue BG down to the physical bottom;
+         * other battle windows retain the normal centred canvas. */
+        const bool battle_dialogue_window =
+            battle_native_ui && y1 <= 144 && y2 >= 192 && x1 <= 8 && x2 >= 248;
+        kj_target dialogue_target;
+        const kj_target *window_target = c->target;
+        if (battle_dialogue_window) {
+            dialogue_target = *c->target;
+            dialogue_target.offset_y = (float)(c->target->height - 192);
+            window_target = &dialogue_target;
         }
-        /* Wide top screen: a window that reaches a DS screen edge runs on
-         * across the side columns, so wipes and covers closing in from the
-         * edges hide the widened picture too. The side columns get their
-         * own rectangles. A right edge of 255 counts as reaching the edge:
-         * the Fly cut-in (field_move_cut_in.c) opens WIN0 from 254 to 255
-         * and leaves only DS column 255 outside, a one-pixel edge column on
-         * the DS that would otherwise become a strip of field mid-picture. */
         if (battle_native_ui) {
-            /* Battle's native 1x canvas uses [-72, 328), so window masks
-             * must cover its horizontal side extensions as well. */
-            kj_gpu_scissor(c->target->width, 0, kj_g2d_phys_y(c->target, c->y0),
-                           c->target->width, kj_g2d_phys_y(c->target, c->y1));
+            kj_gpu_scissor(c->target->width, 0, kj_g2d_phys_y(window_target, c->y0),
+                           c->target->width, kj_g2d_phys_y(window_target, c->y1));
+            kj_g2d_set_xform(window_target);
         } else {
             kj_g2d_open_wide_3d_scissor(c);
         }
-        if (battle_native_ui || c->nrows || wide_3d(c) || c->edge_stretch) {
-            const int wide_left = battle_native_ui ? KJ_LAYOUT_BATTLE_LEFT : -64;
-            const int wide_right = battle_native_ui ? KJ_LAYOUT_BATTLE_RIGHT : 320;
+        if (!battle_native_ui && (c->nrows || wide_3d(c) || c->edge_stretch)) {
             const int n = nx;
             for (int i = 0; i < n; ++i) {
                 if (xs[i][0] >= xs[i][1]) {
@@ -235,6 +229,9 @@ void kj_g2d_write_windows(const kj_g2d_span *c) {
                 }
             }
         }
+    }
+    if (battle_native_ui) {
+        kj_g2d_set_span_xform(c);
     }
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
     C3D_AlphaTest(true, GPU_GREATER, 0);
