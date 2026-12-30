@@ -1145,8 +1145,22 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 restore_2d_state(c, sx0);
             }
         }
+        if (battle_pixel_ui) {
+            /* Window masks use the same native DS coordinate space as BG1
+             * and OBJ battle UI. Do not expand DS-edge windows into the
+             * widescreen side columns. */
+            c->target = &battle_ui_target;
+            sx0 = (int)battle_ui_target.offset_x;
+            restore_2d_state_mode(c, sx0, true);
+        }
         kj_g2d_write_windows(c);
-        restore_2d_state(c, sx0);
+        if (battle_pixel_ui) {
+            c->target = display_target;
+            sx0 = (int)display_target->offset_x;
+            restore_2d_state(c, sx0);
+        } else {
+            restore_2d_state(c, sx0);
+        }
     }
     for (int p = 3; p >= 0; --p) {
         for (int bg = 3; bg >= 0; --bg) {
