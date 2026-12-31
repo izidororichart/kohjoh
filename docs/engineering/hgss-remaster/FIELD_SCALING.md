@@ -35,8 +35,8 @@ half-extents therefore follow from the same description:
   mapping, visible bounds, clip extents, viewport/scissor math and cache key.
 - `engine/src/runtime/kj_field_view.{c,h}` — immutable per-scene field-view
   description, committed at frame publication before geometry production.
-  Menus and battles get legacy; only the resolved field overlay gets the
-  configured mode. Generation changes when the projection changes.
+  The resolved field overlay uses the configured mode, battles always use 1x,
+  and menus/other scenes stay legacy. Generation changes when the projection changes.
 - `engine/src/graphics/pica/targets.{c,h}` — physical display targets and the 2D
   interface projection; allocates the offscreen surface only for 2x.
 - `engine/src/graphics/pica/offscreen.{c,h}` — persistent 256x128 RGBA8 texture with
@@ -225,14 +225,15 @@ These are tracked honestly rather than claimed as complete:
   the HeartGold 2x capture for the same Goldenrod scene, so the mapping is
   edition-independent. This is a smoke check of the second edition, not the
   full Task 14 matrix.
-- **Battle / menu isolation**: with the 2x config active, `trainer_battle.script`
-  reaches a trainer battle at frame 4200. The top-screen capture is
-  **byte-identical (0 / 384,000 bytes)** to the same script on the v0.0.5
-  baseline build. Battles, their windows and their text therefore inherit no
-  field scaling. This also exercises window/blend composition on a native
-  layer, but does not by itself prove translucent BG0 composition in 2x.
-  Game-facing `BOX_TEST` call-site tracing, map-cell residency and billboard
-  alignment remain open, so Tasks 8/9 are not claimed complete.
+- **Battle-only 1x override**: the scene policy now assigns `KJ_FIELD_VIEW_1X`
+  whenever the resolved screen is `KJ_SCREEN_BATTLE`, independent of the
+  configured field mode. The world view is selected from that immutable
+  per-scene description at frame preparation; the 2D interface and battle HUD
+  are not changed by this policy. Menus and other non-field scenes remain
+  legacy, while the field overlay continues to use its configured mode.
+  This is a code-path change, not a completed visual verification: paired
+  same-frame battle captures and regressions for menus/field still need to be
+  checked on the new build.
 - 1x map residency (Task 8), scripted cinematic framing (Task 10), pixel
   stability (Task 12), O3DS performance (Task 13) and both-edition regression
   matrix (Task 14) remain open.
