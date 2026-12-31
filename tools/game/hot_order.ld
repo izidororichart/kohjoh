@@ -55,7 +55,6 @@
   *(.text.gxCmdQueueAdd)
   *(.text.draw_span)
   *(.text.kj_g2d_read_fx)
-  *(.text.restore_2d_state)
   *(.text.kj_gpu_scissor)
   *(.text.kj_gpu_scissor_target)
   *(.text.kj_world_view_rotate_scissor)
