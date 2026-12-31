@@ -36,8 +36,10 @@ half-extents therefore follow from the same description:
 - `engine/src/runtime/kj_field_view.{c,h}` — immutable per-scene field-view
   description, committed at frame publication before geometry production.
   The resolved field overlay uses its configured mode; battles always use
-  native 1x, while menus and other scenes stay legacy. Generation changes
-  when the projection changes.
+  native 1x, while menus and other scenes stay legacy. Battle BG1, OBJ layers,
+  and window masks are also rendered through a centred native 256x192 canvas;
+  the 3D draw receives a matching temporary 1x world target. Generation
+  changes when the projection changes.
 - `engine/src/graphics/pica/targets.{c,h}` — physical display targets and the 2D
   interface projection; allocates the offscreen surface only for 2x.
 - `engine/src/graphics/pica/offscreen.{c,h}` — persistent 256x128 RGBA8 texture with
@@ -226,14 +228,15 @@ These are tracked honestly rather than claimed as complete:
   the HeartGold 2x capture for the same Goldenrod scene, so the mapping is
   edition-independent. This is a smoke check of the second edition, not the
   full Task 14 matrix.
-- **Battle-only 1x override**: the scene policy selects
+- **Battle-only 1x presentation**: the scene policy selects
   `KJ_FIELD_VIEW_1X` whenever the resolved screen is `KJ_SCREEN_BATTLE`,
-  regardless of the configured field mode. This changes only the 3D world
-  projection; battle BGs, OBJs, windows, text and HUD rendering keep the
-  v0.1.2 paths. Menus and other non-field scenes remain legacy, and the
-  resolved field overlay keeps its configured mode. This is a code-path
-  change, not a visual verification: paired same-frame battle captures and
-  menu/field regressions still need to be checked on the new build.
+  regardless of the configured field mode. The 3D draw uses a temporary
+  matching 1x world view, while battle BG1, OBJ layers and window masks use
+  the centred native 256x192 canvas from Build 32. Terrain/background layers
+  retain the v0.1.2 widescreen treatment. Menus and other non-field scenes
+  remain legacy; the resolved field overlay keeps its configured mode.
+  This is not yet visually verified on the clean v0.1.2 base; same-frame
+  battle captures and menu/field regressions still need testing.
 - 1x map residency (Task 8), scripted cinematic framing (Task 10), pixel
   stability (Task 12), O3DS performance (Task 13) and both-edition regression
   matrix (Task 14) remain open.
