@@ -35,8 +35,9 @@ half-extents therefore follow from the same description:
   mapping, visible bounds, clip extents, viewport/scissor math and cache key.
 - `engine/src/runtime/kj_field_view.{c,h}` — immutable per-scene field-view
   description, committed at frame publication before geometry production.
-  Menus and battles get legacy; only the resolved field overlay gets the
-  configured mode. Generation changes when the projection changes.
+  The resolved field overlay uses its configured mode; battles always use
+  native 1x, while menus and other scenes stay legacy. Generation changes
+  when the projection changes.
 - `engine/src/graphics/pica/targets.{c,h}` — physical display targets and the 2D
   interface projection; allocates the offscreen surface only for 2x.
 - `engine/src/graphics/pica/offscreen.{c,h}` — persistent 256x128 RGBA8 texture with
@@ -75,8 +76,8 @@ Native tests (`build/run-native-tests.sh`, all PASS on 2026-11-26):
   last-valid-wins, length-delimited input, missing file.
 - `world_view_test` — centres, corners, negative coordinates, clipping,
   portrait scissor rotation, non-fullscreen viewports, cache keys.
-- `field_view_test` — field activation, menu/battle deactivation, generation
-  changes, 2x bounds, A/B visibility switch, reset.
+- `field_view_test` — field activation, battle-only 1x selection, menu
+  deactivation, generation changes, 2x bounds, A/B visibility switch, reset.
 - `check_hotpaths.py` — full differential geometry/lighting/cache suite,
   including culled vs unculled visible-triangle equality.
 - `visibility_test.py`, `test_touch_tp.py` — unchanged behaviour.
@@ -225,14 +226,14 @@ These are tracked honestly rather than claimed as complete:
   the HeartGold 2x capture for the same Goldenrod scene, so the mapping is
   edition-independent. This is a smoke check of the second edition, not the
   full Task 14 matrix.
-- **Battle / menu isolation**: with the 2x config active, `trainer_battle.script`
-  reaches a trainer battle at frame 4200. The top-screen capture is
-  **byte-identical (0 / 384,000 bytes)** to the same script on the v0.0.5
-  baseline build. Battles, their windows and their text therefore inherit no
-  field scaling. This also exercises window/blend composition on a native
-  layer, but does not by itself prove translucent BG0 composition in 2x.
-  Game-facing `BOX_TEST` call-site tracing, map-cell residency and billboard
-  alignment remain open, so Tasks 8/9 are not claimed complete.
+- **Battle-only 1x override**: the scene policy selects
+  `KJ_FIELD_VIEW_1X` whenever the resolved screen is `KJ_SCREEN_BATTLE`,
+  regardless of the configured field mode. This changes only the 3D world
+  projection; battle BGs, OBJs, windows, text and HUD rendering keep the
+  v0.1.2 paths. Menus and other non-field scenes remain legacy, and the
+  resolved field overlay keeps its configured mode. This is a code-path
+  change, not a visual verification: paired same-frame battle captures and
+  menu/field regressions still need to be checked on the new build.
 - 1x map residency (Task 8), scripted cinematic framing (Task 10), pixel
   stability (Task 12), O3DS performance (Task 13) and both-edition regression
   matrix (Task 14) remain open.
