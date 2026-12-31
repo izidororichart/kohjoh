@@ -23,6 +23,37 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Bootstrap the game source
         run: python3 tools/game/bootstrap.py
+      - name: Diagnose canonical engine tree difference
+        run: |
+          git clone --no-tags https://github.com/izidororichart/pndse.git /tmp/pndse
+          git -C /tmp/pndse checkout 71756fc0a2855c354df52d65cf49a3032388a584
+          python3 - <<'PY'
+          import pathlib
+          import subprocess
+          import sys
+          import tempfile
+
+          sys.path.insert(0, "/tmp/pndse/tools")
+          from xtask.engine import _entries, _extract, tree_hash
+
+          archive = subprocess.run(
+              ["git", "-C", "/tmp/pndse", "archive", "--format=tar",
+               "71756fc0a2855c354df52d65cf49a3032388a584"],
+              check=True, stdout=subprocess.PIPE).stdout
+          with tempfile.TemporaryDirectory() as tmp:
+              staged = pathlib.Path(tmp, "engine")
+              staged.mkdir()
+              _extract(archive, staged)
+              actual = dict(_entries(pathlib.Path("engine")))
+              expected = dict(_entries(staged))
+              print("ACTUAL_ENGINE_HASH=" + tree_hash(pathlib.Path("engine")))
+              print("EXPECTED_ENGINE_HASH=" + tree_hash(staged))
+              print("ENGINE_EXTRA=" + repr(sorted(set(actual) - set(expected))[:80]))
+              print("ENGINE_MISSING=" + repr(sorted(set(expected) - set(actual))[:80]))
+              changed = sorted(k for k in actual.keys() & expected.keys()
+                               if actual[k] != expected[k])
+              print("ENGINE_CHANGED=" + repr(changed[:80]))
+          PY
       - name: Lint and test
         run: python3 engine/tools/xtask check
   build:
