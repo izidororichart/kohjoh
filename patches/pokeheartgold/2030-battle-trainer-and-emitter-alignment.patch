@@ -1,0 +1,195 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenAI <noreply@openai.com>
+Date: Fri, 1 Jan 2027 23:45:00 -0300
+Subject: [PATCH] battle: keep trainer entrance and attack emitters aligned
+
+Keep the trainer and terrain on the same adjusted coordinates from the
+first entrance frame through their final positions. The previous adjustment
+was applied when the trainer sprite was created, but the terrain still
+started at its native Y and was moved to the adjusted Y only at the end.
+Also keep the trainer's canonical Y while the slide task updates its X.
+
+Battle animation particle emitters use a separate 3D coordinate table.
+Translate the 3DS battler offsets into that table's screen-space units
+(172 emitter units per DS pixel), so particles anchored to a battler follow
+the same positions as the battler and 2D animation helpers.
+
+---
+ src/battle/battle_controller_opponent.c | 58 ++++++++++++++++++++++-----------
+ src/battle/battle_anim_battler_util.c   | 15 +++++++++
+ 2 files changed, 54 insertions(+), 19 deletions(-)
+
+diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
+--- a/src/battle/battle_controller_opponent.c
++++ b/src/battle/battle_controller_opponent.c
+@@ -463,6 +463,7 @@ typedef struct OpponentTrainerEncounterWork {
+     u8 state;
+     u8 facing;
+     s16 targetX;
++    s16 targetY;
+     u16 ballFlashStarted : 1;
+     u16 unk_16_1 : 15;
+     int battlerType;
+@@ -416,16 +417,25 @@ typedef struct OpponentPokemonEncounterWork {
+     u8 form;
+ } OpponentPokemonEncounterWork;
+ 
++static void BattleControllerOpponent_SetBattleTerrainPosition(ManagedSprite *sprite,
++                                                              int facing, int x, int y) {
++#ifdef SDK_PORT_3DS
++    if (facing == 2) {
++        x += 7;
++        y -= 12;
++    } else {
++        y += 14;
++    }
++#else
++    (void)facing;
++#endif
++    ManagedSprite_SetPositionXY(sprite, x, y);
++}
++
+ #ifdef SDK_PORT_3DS
+ static void BattleControllerOpponent_SetPokemonTerrainPosition(OpponentPokemonEncounterWork *work,
+                                                                 int x, int y) {
+-    if (work->facing == 2) {
+-        x += 7;
+-        y -= 12;
+-    } else {
+-        y += 14;
+-    }
+-    ManagedSprite_SetPositionXY(work->terrain->sprite, x, y);
++    BattleControllerOpponent_SetBattleTerrainPosition(work->terrain->sprite, work->facing, x, y);
+ }
+ #endif
+@@ -3830,13 +3840,13 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+     OpponentTrainerEncounterWork *work = data;
+     s16 x1, y1, x2, y2;
+     u32 battleType = BattleSystem_GetBattleType(work->battleSystem);
++    s16 terrainTargetX = 192;
++#ifdef SDK_PORT_3DS
++    if (work->facing == 2) {
++        terrainTargetX += 7;
++    }
++#endif
+ 
+     if (work->bgScrollCount < 33 && work->state >= 2 && (work->battlerType == BATTLER_TYPE_SOLO_PLAYER || work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1)) {
+         BgSetPosTextAndCommit(BattleSystem_GetBgConfig(work->battleSystem), GF_BG_LYR_MAIN_3, BG_POS_OP_ADD_X, 4);
+@@ -3858,6 +3868,9 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+         ManagedSprite_GetPositionXY(work->terrain->sprite, &x1, &y1);
+         ManagedSprite_GetPositionXY(work->managedSprite, &x2, &y2);
++#ifdef SDK_PORT_3DS
++        y2 = work->targetY;
++#endif
+         if (work->facing == 2) {
+             if (work->battlerType == BATTLER_TYPE_SOLO_ENEMY || work->battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1) {
+-                if (x1 < 192) {
++                if (x1 < terrainTargetX) {
+                     ManagedSprite_OffsetPositionXY(work->terrain->sprite, 8, 0);
+                 } else {
+-                    ManagedSprite_SetPositionXY(work->terrain->sprite, 192, 88);
++                    BattleControllerOpponent_SetBattleTerrainPosition(work->terrain->sprite, work->facing, 192, 88);
+                 }
+             }
+             ManagedSprite_GetPositionXY(work->terrain->sprite, &x1, &y1);
+@@ -3872,6 +3885,9 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+                 ManagedSprite_OffsetPositionXY(work->managedSprite, x1, 0);
+             }
+             ManagedSprite_GetPositionXY(work->managedSprite, &x2, &y2);
++#ifdef SDK_PORT_3DS
++            y2 = work->targetY;
++#endif
+             if (x2 >= work->targetX) {
+                 ManagedSprite_SetPositionXY(work->managedSprite, work->targetX, y2);
+                 if (work->battlerType == BATTLER_TYPE_SOLO_ENEMY || work->battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1) {
+-                    ManagedSprite_SetPositionXY(work->terrain->sprite, 192, 88);
++                    BattleControllerOpponent_SetBattleTerrainPosition(work->terrain->sprite, work->facing, 192, 88);
+                 }
+@@ -3883,7 +3899,7 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+             if (work->battlerType == BATTLER_TYPE_SOLO_PLAYER || work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
+                 if (x1 > 64) {
+                     ManagedSprite_OffsetPositionXY(work->terrain->sprite, -8, 0);
+                 } else {
+-                    ManagedSprite_SetPositionXY(work->terrain->sprite, 64, 150);
++                    BattleControllerOpponent_SetBattleTerrainPosition(work->terrain->sprite, work->facing, 64, 136);
+                 }
+             }
+             ManagedSprite_GetPositionXY(work->terrain->sprite, &x1, &y1);
+@@ -3894,6 +3910,9 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+                 ManagedSprite_OffsetPositionXY(work->managedSprite, -x1, 0);
+             }
+             ManagedSprite_GetPositionXY(work->managedSprite, &x2, &y2);
++#ifdef SDK_PORT_3DS
++            y2 = work->targetY;
++#endif
+             if (x2 <= work->targetX) {
+                 if (work->pokepic != NULL) {
+                     Pokepic_Delete(work->pokepic);
+@@ -3900,7 +3919,7 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+                 }
+                 ManagedSprite_SetPositionXY(work->managedSprite, work->targetX, y2);
+                 if (work->battlerType == BATTLER_TYPE_SOLO_PLAYER || work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
+-                    ManagedSprite_SetPositionXY(work->terrain->sprite, 64, 150);
++                    BattleControllerOpponent_SetBattleTerrainPosition(work->terrain->sprite, work->facing, 64, 136);
+                 }
+                 work->state = TRAINER_ENCOUNTER_STATE_END;
+@@ -3918,7 +3937,7 @@ static void OpponentData_TrainerEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketTrainerEncounter *packet) {
+     if (opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) {
+         work->facing = 2;
+         work->terrain = BattleSystem_GetBattleTerrain(battleSystem, 1);
+-        ManagedSprite_SetPositionXY(work->terrain->sprite, gBattlerPokepicPositions[0][opponentData->battlerType & BATTLER_TYPE_IS_ENEMY][0], 88);
++        BattleControllerOpponent_SetBattleTerrainPosition(work->terrain->sprite, work->facing, gBattlerPokepicPositions[0][opponentData->battlerType & BATTLER_TYPE_IS_ENEMY][0], 88);
+     } else {
+         work->facing = 0;
+         work->terrain = BattleSystem_GetBattleTerrain(battleSystem, 0);
+-        ManagedSprite_SetPositionXY(work->terrain->sprite, gBattlerPokepicPositions[0][opponentData->battlerType & BATTLER_TYPE_IS_ENEMY][0], 136);
++        BattleControllerOpponent_SetBattleTerrainPosition(work->terrain->sprite, work->facing, gBattlerPokepicPositions[0][opponentData->battlerType & BATTLER_TYPE_IS_ENEMY][0], 136);
+     }
+@@ -3940,8 +3959,17 @@ static void OpponentData_TrainerEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketTrainerEncounter *packet) {
+     }
+     x = gBattlerPokepicPositions[0][position][0];
+     y = gBattlerPokepicPositions[0][position][1];
++#ifdef SDK_PORT_3DS
++    if (opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) {
++        x += 7;
++        y -= 12;
++    } else {
++        y += 14;
++    }
++#endif
++    work->targetY = y;
+     opponentData->managedSprite = BattleControllerOpponent_CreateTrainerSprite(battleSystem, position, packet->trainerClass, opponentData->battlerType, isLink, x, y);
+@@ -3962,6 +3990,10 @@ static void OpponentData_TrainerEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketTrainerEncounter *packet) {
+     }
+     work->targetX = gBattlerSlideInTargetX[position][0];
++#ifdef SDK_PORT_3DS
++    if (opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) {
++        work->targetX += 7;
++    }
++#endif
+     work->battleSystem = battleSystem;
+@@ -7054,10 +7086,6 @@ static ManagedSprite *BattleControllerOpponent_CreateTrainerSprite(BattleSystem *battleSystem, int position, int trainerClass, int resTag, BOOL isLink, s16 x, s16 y) {
+     SpriteSystem *spriteSystem;
+     SpriteManager *spriteManager;
+     PaletteData *paletteData;
+     int battlerPosition;
+-#ifdef SDK_PORT_3DS
+-    if ((position & BATTLER_TYPE_IS_ENEMY) == 0) {
+-        y += 14;
+-    }
+-#endif
+ 
+     spriteSystem = BattleSystem_GetSpriteSystem(battleSystem);
+     spriteManager = BattleSystem_GetSpriteManager(battleSystem);
+diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_battler_util.c
+--- a/src/battle/battle_anim_battler_util.c
++++ b/src/battle/battle_anim_battler_util.c
+@@ -89,6 +89,8 @@ static int BattleAnimUtil_FindBattlerByType(BattleAnimSystem *system, int battler) {
+     return 0;
+ }
+ 
++#define KJ_BATTLE_ANIM_EMITTER_PIXEL 172
++
+ void BattleAnimUtil_GetEmitterPositionKind0(int battlerType, VecFx32 *pos, int unused, int perspective) {
+@@
+ 
