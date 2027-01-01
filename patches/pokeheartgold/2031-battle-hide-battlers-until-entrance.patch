@@ -39,7 +39,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
          work->state++;
      case ENCOUNTER_STATE_SLIDE_IN:
          if (work->facing == 2) {
-@@ -3068,6 +3075,9 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
+@@ -3068,7 +3075,10 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
      case 1:
          if (--work->delay) {
              break;
@@ -61,7 +61,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
      work->targetX = gBattlerSlideInTargetX[position][0];
  #ifdef SDK_PORT_3DS
      if (opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) {
-@@ -3860,6 +3874,11 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+@@ -3860,7 +3874,11 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
      case TRAINER_ENCOUNTER_STATE_DELAY:
          if (--work->delay) {
              break;
