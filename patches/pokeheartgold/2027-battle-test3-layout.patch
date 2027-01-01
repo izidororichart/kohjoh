@@ -4,7 +4,7 @@ Date: Fri, 1 Jan 2027 20:30:00 -0500
 Subject: [PATCH] battle: match the TESTE3 widescreen layout
 Keep the battle scene in its native 1x coordinate space while moving the
 battlers, platforms and HP boxes to the positions measured in TESTE3.
-Move the message box down by 12 pixels. Battle animation screen-space
+Move the message box down by 14 pixels. Battle animation screen-space
 battler coordinates follow the same offsets.
 ---
  include/sprite.h                        |  1 +
@@ -84,7 +84,7 @@ diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
      /* The port shows backdrop behind the message box, so the box stays below
       * the screen until the opening fades it in (BattleSystem_StartMessageBoxSlide). */
 -    battleSystem->bgScrollY = -51;
-+    battleSystem->bgScrollY = -63;
++    battleSystem->bgScrollY = -65;
      BgSetPosTextAndCommit(battleSystem->bgConfig, GF_BG_LYR_MAIN_1, BG_POS_OP_SET_Y, battleSystem->bgScrollY);
  #else
      battleSystem->scrollBgTask = (u32)SysTask_CreateOnVBlankQueue(VBlankTask_ScrollBattleBackground, battleSystem, 1200);
@@ -92,7 +92,7 @@ diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
      battleSystem->bgScrollY += 3;
      BgSetPosTextAndCommit(battleSystem->bgConfig, GF_BG_LYR_MAIN_1, BG_POS_OP_SET_Y, battleSystem->bgScrollY);
 +#ifdef SDK_PORT_3DS
-+    if (battleSystem->bgScrollY == -12) {
++    if (battleSystem->bgScrollY == -14) {
 +#else
      if (battleSystem->bgScrollY == 0) {
 +#endif
@@ -101,7 +101,7 @@ diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
  }
 @@ -1195,5 +1199,5 @@ void BattleSystem_StartMessageBoxSlide(BattleSystem *battleSystem) {
 -    if (battleSystem->bgScrollY != -51) {
-+    if (battleSystem->bgScrollY != -63) {
++    if (battleSystem->bgScrollY != -65) {
          return;
      }
      battleSystem->scrollBgTask = (u32)SysTask_CreateOnVBlankQueue(VBlankTask_ScrollBattleBackground, battleSystem, 1200);
@@ -120,8 +120,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +        x += 7;
 +        y -= 12;
 +    } else {
-+        x -= 7;
-+        y += 12;
++        y += 26;
 +    }
 +    ManagedSprite_SetPositionXY(work->terrain->sprite, x, y);
 +}
@@ -238,7 +237,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +#ifdef SDK_PORT_3DS
 +    if (battlerType < 6) {
 +        x += isEnemy ? 7 : -7;
-+        y += isEnemy ? -12 : 12;
++        y += isEnemy ? -12 : 15;
 +    }
 +#endif
      if (isEnemy) {
@@ -264,7 +263,7 @@ diff --git a/src/battle/battle_anim_ball.c b/src/battle/battle_anim_ball.c
 +        if (index == 0) {
 +            coord += (battlerType & BATTLER_TYPE_IS_ENEMY) ? 7 : -7;
 +        } else if (index == 1) {
-+            coord += (battlerType & BATTLER_TYPE_IS_ENEMY) ? -12 : 12;
++            coord += (battlerType & BATTLER_TYPE_IS_ENEMY) ? -12 : 15;
 +        }
 +    }
 +#endif
@@ -279,7 +278,7 @@ diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_batt
 +#ifdef SDK_PORT_3DS
 +    if (battlerType < 6) {
 +        pos->x += (battlerType & BATTLER_TYPE_IS_ENEMY) ? 7 : -7;
-+        pos->y += (battlerType & BATTLER_TYPE_IS_ENEMY) ? -12 : 12;
++        pos->y += (battlerType & BATTLER_TYPE_IS_ENEMY) ? -12 : 15;
 +    }
 +#endif
  }
