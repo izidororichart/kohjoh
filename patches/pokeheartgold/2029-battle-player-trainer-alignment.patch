@@ -8,8 +8,8 @@ Pokemon encounter task already placed it. Keep the final terrain position
 14 pixels lower and move the player trainer sprite down by the same amount.
 
 ---
- src/battle/battle_controller_opponent.c | 8 ++++----
- 1 file changed, 6 insertions(+), 2 deletions(-)
+ src/battle/battle_controller_opponent.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
 
 diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
 --- a/src/battle/battle_controller_opponent.c
@@ -36,9 +36,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
                  }
                  work->state = TRAINER_ENCOUNTER_STATE_END;
              }
-@@ -6956,5 +6956,10 @@ static ManagedSprite *BattleControllerOpponent_CreateTrainerSprite(BattleSystem *battleSystem, int position, int trainerClass, int resTag, BOOL isLink, s16 x, s16 y) {
-     SpriteSystem *spriteSystem;
-     SpriteManager *spriteManager;
+@@ -6958,4 +6958,9 @@ static ManagedSprite *BattleControllerOpponent_CreateTrainerSprite(BattleSystem *battleSystem, int position, int trainerClass, int resTag, BOOL isLink, s16 x, s16 y) {
      PaletteData *paletteData;
      int battlerPosition;
 +#ifdef SDK_PORT_3DS
@@ -46,6 +44,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +        y += 14;
 +    }
 +#endif
+ 
      spriteSystem = BattleSystem_GetSpriteSystem(battleSystem);
 -- 
 2.56.0
