@@ -24,11 +24,12 @@ diff --git a/src/battle/battle_system.c b/src/battle/battle_system.c
      u8 *vram;
 +#endif
      u32 *src;
-@@ -857,3 +859,4 @@ void BattleSystem_SetBackground(BattleSystem *battleSystem) {
+@@ -857,4 +859,5 @@ void BattleSystem_SetBackground(BattleSystem *battleSystem) {
      MIi_CpuCopy32(src, dst, 0x200);
  
 +#ifndef SDK_PORT_3DS
-     vram = (u8 *)0x6400000;
+ #ifdef SDK_PORT_3DS
+     vram = (u8 *)HW_OBJ_VRAM;
 @@ -916,4 +919,5 @@ void BattleSystem_SetBackground(BattleSystem *battleSystem) {
          }
      }
