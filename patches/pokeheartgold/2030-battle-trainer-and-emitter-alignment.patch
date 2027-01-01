@@ -37,7 +37,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +                                                              int facing, int x, int y) {
 +#ifdef SDK_PORT_3DS
 +    if (facing == 2) {
-+        x += 7;
++        x += 9;
 +        y -= 12;
 +    } else {
 +        y += 14;
@@ -52,7 +52,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
  static void BattleControllerOpponent_SetPokemonTerrainPosition(OpponentPokemonEncounterWork *work,
                                                                  int x, int y) {
 -    if (work->facing == 2) {
--        x += 7;
+-        x += 9;
 -        y -= 12;
 -    } else {
 -        y += 14;
@@ -69,7 +69,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +    s16 terrainTargetX = 192;
 +#ifdef SDK_PORT_3DS
 +    if (work->facing == 2) {
-+        terrainTargetX += 7;
++        terrainTargetX += 9;
 +    }
 +#endif
  
@@ -211,7 +211,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
      y = gBattlerPokepicPositions[0][position][1];
 +#ifdef SDK_PORT_3DS
 +    if (opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) {
-+        x += 7;
++        x += 9;
 +        y -= 12;
 +    } else {
 +        y += 14;
@@ -224,7 +224,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
      work->targetX = gBattlerSlideInTargetX[position][0];
 +#ifdef SDK_PORT_3DS
 +    if (opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) {
-+        work->targetX += 7;
++        work->targetX += 9;
 +    }
 +#endif
      work->battleSystem = battleSystem;
@@ -264,7 +264,7 @@ diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_batt
 +#ifdef SDK_PORT_3DS
 +    if (battlerType < 6) {
 +        const BOOL isEnemy = (battlerType & BATTLER_TYPE_IS_ENEMY) != 0;
-+        const int offsetX = isEnemy ? 7 : -7;
++        const int offsetX = isEnemy ? 9 : -9;
 +        const int offsetY = isEnemy ? -12 : 18;
 +        pos->x -= offsetX * KJ_BATTLE_ANIM_EMITTER_PIXEL;
 +        pos->y -= offsetY * KJ_BATTLE_ANIM_EMITTER_PIXEL;
