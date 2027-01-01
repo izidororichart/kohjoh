@@ -232,7 +232,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
          Pokepic_StartPaletteFade(work->pokepic, 8, 0, 0, 0);
          work->state++;
          break;
-@@ -6514,5 +6567,11 @@
+@@ -6514,6 +6567,12 @@
      battlerType = BattleSystem_GetBattlerType(battleSystem, battlerId);
      isEnemy = battlerType & BATTLER_TYPE_IS_ENEMY;
 +#ifdef SDK_PORT_3DS
