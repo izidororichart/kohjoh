@@ -25,6 +25,10 @@
 #define SCALE(bgs, t, b) {KJ_LAYOUT_SCALE, (bgs), (t), (b), 0, 0, 0, 0}
 #define N(t) ((uint32_t)(sizeof(t) / sizeof((t)[0])))
 
+/* Battle HUD borders repeat the outermost BG1 columns at native 1x. */
+#define BATTLE_UI_LEFT (-72)
+#define BATTLE_UI_RIGHT 328
+
 /* Summary (engine A on top: BG0 3D Pokemon, BG1 text, BG2 page extras, BG3
  * the panel art). The left panel gets 64 px wider by repeating its clear
  * interior (columns 127..134); the name / portrait block moves right with
@@ -118,9 +122,10 @@ static const kj_layout_row PC_BOX_B[] = {
 static const kj_layout_row BATTLE_A[] = {
     FILL(0x8 | KJ_LAYOUT_SCREEN, 0, 192, -32, 0, 0),
     FILL(0x8 | KJ_LAYOUT_SCREEN, 0, 192, 256, 288, 255),
-    /* The message box (BG1, lines 144-191) keeps the DS columns: a
-     * pillarboxed box reads better than one stretched to 400 px
-     * (maintainer's call, 2026-11-17; Unown widened it). */
+    /* Repeat BG1's left and right frame columns into the widescreen margins.
+     * The dialogue text itself remains centred at its native 1x scale. */
+    FILL(0x2 | KJ_LAYOUT_SCREEN, 158, 206, BATTLE_UI_LEFT, 0, 0),
+    FILL(0x2 | KJ_LAYOUT_SCREEN, 158, 206, 256, BATTLE_UI_RIGHT, 255),
 };
 
 /* Plain or gradient tops: the picture's own edge columns continue. */
