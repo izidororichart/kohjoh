@@ -21,7 +21,6 @@ battler coordinates follow the same offsets.
 diff --git a/include/sprite.h b/include/sprite.h
 --- a/include/sprite.h
 +++ b/include/sprite.h
-+++ b/include/sprite.h
 @@ -87,6 +87,7 @@ typedef struct Sprite {
      struct Sprite *prev;                                 // 0fc
      struct Sprite *next;                                 // 100
@@ -33,7 +32,6 @@ diff --git a/include/sprite.h b/include/sprite.h
 
 diff --git a/src/sprite.c b/src/sprite.c
 --- a/src/sprite.c
-+++ b/src/sprite.c
 +++ b/src/sprite.c
 @@ -609,5 +609,6 @@ static void SpriteList_DrawSprite_Active(SpriteList *spriteList, Sprite *sprite) {
      VecFx32 matrix = sprite->matrix;
@@ -87,7 +85,6 @@ diff --git a/src/battle/battle_hp_bar.c b/src/battle/battle_hp_bar.c
 diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
 --- a/src/battle/battle_main.c
 +++ b/src/battle/battle_main.c
-+++ b/src/battle/battle_main.c
 @@ -337,6 +337,6 @@ void Battle_BattleInit(OverlayManager *manager) {
      /* The port shows backdrop behind the message box, so the box stays below
       * the screen until the opening fades it in (BattleSystem_StartMessageBoxSlide). */
@@ -117,7 +114,6 @@ diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
 
 diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
 --- a/src/battle/battle_controller_opponent.c
-+++ b/src/battle/battle_controller_opponent.c
 +++ b/src/battle/battle_controller_opponent.c
 @@ -413,5 +413,19 @@ typedef struct OpponentPokemonEncounterWork {
      u8 form;
@@ -261,7 +257,6 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 diff --git a/src/battle/battle_anim_ball.c b/src/battle/battle_anim_ball.c
 --- a/src/battle/battle_anim_ball.c
 +++ b/src/battle/battle_anim_ball.c
-+++ b/src/battle/battle_anim_ball.c
 @@ -1935,5 +1935,18 @@ s16 BattleAnimUtil_GetBattlerTypeCoord(u32 battlerType, u32 index) {
 -    if (index == 0) {
 -        return gBattlerSlideInTargetX[battlerType][0];
@@ -287,7 +282,6 @@ diff --git a/src/battle/battle_anim_ball.c b/src/battle/battle_anim_ball.c
 
 diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_battler_util.c
 --- a/src/battle/battle_anim_battler_util.c
-+++ b/src/battle/battle_anim_battler_util.c
 +++ b/src/battle/battle_anim_battler_util.c
 @@ -100,3 +100,9 @@ void BattleAnimUtil_GetBattlerTypePosition(int battlerType, int unused, BattleAnimPosition *pos) {
      BattleAnimBattlerTypePositions table = gBattleAnimBattlerTypePositions;
