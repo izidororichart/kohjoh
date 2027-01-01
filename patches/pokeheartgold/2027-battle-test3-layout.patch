@@ -263,7 +263,7 @@ diff --git a/src/battle/battle_anim_ball.c b/src/battle/battle_anim_ball.c
 +        if (index == 0) {
 +            coord += (battlerType & BATTLER_TYPE_IS_ENEMY) ? 7 : -7;
 +        } else if (index == 1) {
-+            coord += (battlerType & BATTLER_TYPE_IS_ENEMY) ? -12 : 15;
++            coord += (battlerType & BATTLER_TYPE_IS_ENEMY) ? -12 : 18;
 +        }
 +    }
 +#endif
