@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenAI <noreply@openai.com>
+Date: Fri, 1 Jan 2027 19:00:00 -0300
+Subject: [PATCH] battle: finish player terrain and trainer vertical alignment
+
+The trainer encounter task resets the player terrain to y=136 after the
+Pokemon encounter task already placed it. Apply the same 14px offset at the
+final reset and move the player trainer sprite down by the same amount.
+
+---
+ src/battle/battle_controller_opponent.c | 30 +++++++++++++++++++++++-------
+ 1 file changed, 23 insertions(+), 7 deletions(-)
+
+diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
+--- a/src/battle/battle_controller_opponent.c
++++ b/src/battle/battle_controller_opponent.c
+@@ -418,12 +418,16 @@
+ #ifdef SDK_PORT_3DS
+-static void BattleControllerOpponent_SetPokemonTerrainPosition(OpponentPokemonEncounterWork *work,
+-                                                                int x, int y) {
+-    if (work->facing == 2) {
+-        x += 7;
+-        y -= 12;
+-    } else {
+-        y += 40;
+-    }
+-    ManagedSprite_SetPositionXY(work->terrain->sprite, x, y);
+-}
+-#endif
+-
++static void BattleControllerOpponent_SetTerrainSpritePosition(ManagedSprite *sprite, u8 facing,
++                                                               int x, int y) {
++    if (facing == 2) {
++        x += 7;
++        y -= 12;
++    } else {
++        y += 14;
++    }
++    ManagedSprite_SetPositionXY(sprite, x, y);
++}
++
++static void BattleControllerOpponent_SetPokemonTerrainPosition(OpponentPokemonEncounterWork *work,
++                                                                int x, int y) {
++    BattleControllerOpponent_SetTerrainSpritePosition(work->terrain->sprite, work->facing, x, y);
++}
++#endif
++
+@@ -3886,6 +3890,6 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+                 if (x1 > 64) {
+                     ManagedSprite_OffsetPositionXY(work->terrain->sprite, -8, 0);
+                 } else {
+-                    ManagedSprite_SetPositionXY(work->terrain->sprite, 64, 136);
++                    BattleControllerOpponent_SetTerrainSpritePosition(work->terrain->sprite, work->facing, 64, 136);
+                 }
+             }
+@@ -3912,7 +3916,7 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+                 }
+                 ManagedSprite_SetPositionXY(work->managedSprite, work->targetX, y2);
+                 if (work->battlerType == BATTLER_TYPE_SOLO_PLAYER || work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
+-                    ManagedSprite_SetPositionXY(work->terrain->sprite, 64, 136);
++                    BattleControllerOpponent_SetTerrainSpritePosition(work->terrain->sprite, work->facing, 64, 136);
+                 }
+                 work->state = TRAINER_ENCOUNTER_STATE_END;
+             }
+@@ -6956,7 +6960,11 @@ static ManagedSprite *BattleControllerOpponent_CreateTrainerSprite(BattleSystem *battleSystem, int position, int trainerClass, int resTag, BOOL isLink, s16 x, s16 y) {
+     SpriteSystem *spriteSystem;
+     SpriteManager *spriteManager;
+     PaletteData *paletteData;
+     int battlerPosition;
++#ifdef SDK_PORT_3DS
++    if ((position & BATTLER_TYPE_IS_ENEMY) == 0) {
++        y += 14;
++    }
++#endif
+     spriteSystem = BattleSystem_GetSpriteSystem(battleSystem);
+-- 
+2.56.0
