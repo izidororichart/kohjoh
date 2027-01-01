@@ -1,0 +1,268 @@
+From 8cbb4a19ab781611ff1767035dcaea6b47baeded Mon Sep 17 00:00:00 2001
+From: terezi <jules@foxtails.me>
+Date: Fri, 1 Jan 2027 20:30:00 +0000
+Subject: [PATCH] battle: match the TESTE3 widescreen layout
+
+Keep the battle scene in its native 1x coordinate space while moving the
+battlers, platforms and HP boxes to the positions measured in TESTE3.
+Move the message box down by 12 pixels and leave its backing area black.
+Battle animation screen-space battler coordinates follow the same offsets.
+
+---
+ include/sprite.h                          |  3 ++
+ src/sprite.c                              |  4 ++
+ src/battle/battle_hp_bar.c                | 12 ++++++
+ src/battle/battle_main.c                  | 16 +++++--
+ src/battle/battle_controller_opponent.c   | 40 ++++++++++++++-----
+ src/battle/battle_anim_ball.c             | 21 +++++++++-
+ src/battle/battle_anim_battler_util.c     |  7 ++++
+ 7 files changed, 89 insertions(+), 14 deletions(-)
+
+diff --git a/include/sprite.h b/include/sprite.h
+index 0000000..0000000 100644
+--- a/include/sprite.h
++++ b/include/sprite.h
+@@ -87,6 +87,7 @@ typedef struct Sprite {
+     struct Sprite *next;                                 // 100
+ #ifdef SDK_PORT_3DS
+     s8 wideHpOffset;
++    s8 wideHpOffsetY;
+ #endif
+ } Sprite;
+
+diff --git a/src/sprite.c b/src/sprite.c
+index 0000000..0000000 100644
+--- a/src/sprite.c
++++ b/src/sprite.c
+@@ -610,6 +610,10 @@ static void SpriteList_DrawSprite_Active(SpriteList *spriteList, Sprite *sprite)
+ {
+     VecFx32 matrix = sprite->matrix;
++#ifdef SDK_PORT_3DS
++    matrix.y += (s32)sprite->wideHpOffsetY * FX32_ONE;
++#endif
+     NNS_G2dSetRendererImageProxy(spriteList->renderer, &sprite->imageProxy, &sprite->paletteProxy);
+     NNS_G2dBeginRendering(spriteList->renderer);
+     NNS_G2dPushMtx();
+
+diff --git a/src/battle/battle_hp_bar.c b/src/battle/battle_hp_bar.c
+index 0000000..0000000 100644
+--- a/src/battle/battle_hp_bar.c
++++ b/src/battle/battle_hp_bar.c
+@@ -644,6 +644,18 @@ void BattleHpBar_LoadResources(BattleHpBar *hpBar) {
+     BattleHpBar_LoadBoxResources(spriteSystem, spriteManager, narc, plttData, hpBar->type);
+     hpBar->boxObj = BattleHpBar_CreateBoxSprite(spriteSystem, spriteManager, hpBar->type);
++#ifdef SDK_PORT_3DS
++    switch (hpBar->type) {
++    case HP_BAR_TYPE_SINGLE_ENEMY:
++    case HP_BAR_TYPE_DOUBLE_ENEMY_LHS:
++    case HP_BAR_TYPE_DOUBLE_ENEMY_RHS:
++        hpBar->boxObj->sprite->wideHpOffsetY = -12;
++        break;
++    default:
++        hpBar->boxObj->sprite->wideHpOffsetY = 12;
++        break;
++    }
++#endif
+
+     BattleHpBar_LoadArrowResources(spriteSystem, spriteManager, narc, plttData, hpBar->type);
+     if (hpBar->arrowObj) {
++#ifdef SDK_PORT_3DS
++        hpBar->arrowObj->sprite->wideHpOffsetY = hpBar->boxObj->sprite->wideHpOffsetY;
++#endif
+         Sprite_SetPositionXY(hpBar->arrowObj->sprite, tmplate->x - sHpBarArrowXOffsets[hpBar->type], tmplate->y + 0);
+     }
+ 
+diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
+index 0000000..0000000 100644
+--- a/src/battle/battle_main.c
++++ b/src/battle/battle_main.c
+@@ -337,8 +337,8 @@ void Battle_BattleInit(OverlayManager *manager) {
+     /* The port shows backdrop behind the message box, so the box stays below
+      * the screen until the opening fades it in (BattleSystem_StartMessageBoxSlide). */
+-    battleSystem->bgScrollY = -51;
++    battleSystem->bgScrollY = -63;
+     BgSetPosTextAndCommit(battleSystem->bgConfig, GF_BG_LYR_MAIN_1, BG_POS_OP_SET_Y, battleSystem->bgScrollY);
+ #else
+     battleSystem->scrollBgTask = (u32)SysTask_CreateOnVBlankQueue(VBlankTask_ScrollBattleBackground, battleSystem, 1200);
+@@ -1072,7 +1072,11 @@ static void VBlankTask_ScrollBattleBackground(SysTask *task, void *data) {
+     battleSystem->bgScrollY += 3;
+     BgSetPosTextAndCommit(battleSystem->bgConfig, GF_BG_LYR_MAIN_1, BG_POS_OP_SET_Y, battleSystem->bgScrollY);
++#ifdef SDK_PORT_3DS
++    if (battleSystem->bgScrollY == -12) {
++#else
+     if (battleSystem->bgScrollY == 0) {
++#endif
+         SysTask_Destroy(task);
+     }
+ }
+@@ -1195,7 +1199,7 @@ void BattleSystem_StartMessageBoxSlide(BattleSystem *battleSystem) {
+-    if (battleSystem->bgScrollY != -51) {
++    if (battleSystem->bgScrollY != -63) {
+         return;
+     }
+     battleSystem->scrollBgTask = (u32)SysTask_CreateOnVBlankQueue(VBlankTask_ScrollBattleBackground, battleSystem, 1200);
+ }
+
+diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
+index 0000000..0000000 100644
+--- a/src/battle/battle_controller_opponent.c
++++ b/src/battle/battle_controller_opponent.c
+@@ -413,6 +413,19 @@ typedef struct OpponentPokemonEncounterWork {
+     u8 form;
+ } OpponentPokemonEncounterWork;
+
++#ifdef SDK_PORT_3DS
++static void BattleControllerOpponent_SetPokemonTerrainPosition(OpponentPokemonEncounterWork *work,
++                                                                int x, int y) {
++    if (work->facing == 2) {
++        x += 7;
++        y -= 12;
++    } else {
++        x -= 7;
++        y += 12;
++    }
++    ManagedSprite_SetPositionXY(work->terrain->sprite, x, y);
++}
++#endif
++
+ typedef struct OpponentPokepicAnimParams {
+     u8 shadowSize;
+     s8 shadowXOffset;
+@@ -1923,11 +1936,17 @@ static void OpponentData_PokemonEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketPokemonEncounter *packet) {
+         work->facing = 2;
+         work->terrain = BattleSystem_GetBattleTerrain(battleSystem, 1);
++#ifdef SDK_PORT_3DS
++        BattleControllerOpponent_SetPokemonTerrainPosition(work, gBattlerPokepicPositions[0][opponentData->battlerType & BATTLER_TYPE_IS_ENEMY][0], 88);
++#else
+         ManagedSprite_SetPositionXY(work->terrain->sprite, gBattlerPokepicPositions[0][opponentData->battlerType & BATTLER_TYPE_IS_ENEMY][0], 88);
++#endif
+     } else {
+         work->facing = 0;
+         work->terrain = BattleSystem_GetBattleTerrain(battleSystem, 0);
++#ifdef SDK_PORT_3DS
++        BattleControllerOpponent_SetPokemonTerrainPosition(work, gBattlerPokepicPositions[0][opponentData->battlerType & BATTLER_TYPE_IS_ENEMY][0], 136);
++#else
+         ManagedSprite_SetPositionXY(work->terrain->sprite, gBattlerPokepicPositions[0][opponentData->battlerType & BATTLER_TYPE_IS_ENEMY][0], 136);
++#endif
+     }
+
+@@ -1951,7 +1970,7 @@ static void OpponentData_PokemonEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketPokemonEncounter *packet) {
+         Pokepic_SetAttr(work->pokepic, POKEPIC_SHADOW_SIZE, 0);
+-        Pokepic_SetAttr(work->pokepic, POKEPIC_X, 192);
++        Pokepic_SetAttr(work->pokepic, POKEPIC_X, 192
++#ifdef SDK_PORT_3DS
++                        + 7
++#endif
++        );
+         Pokepic_SetAttr(work->pokepic, POKEPIC_Y, y - 136);
+         work->target = y;
+     } else {
+-        work->target = gBattlerSlideInTargetX[opponentData->battlerType][0];
++        work->target = gBattlerSlideInTargetX[opponentData->battlerType][0]
++#ifdef SDK_PORT_3DS
++                       + ((opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) ? 7 : -7)
++#endif
++        ;
+     }
+
+@@ -2965,7 +2988,11 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
+             }
+             if (work->battlerType == BATTLER_TYPE_SOLO_ENEMY) {
+                 Pokepic_SetAttr(work->pokepic, POKEPIC_X, coords[1]);
+@@ -2988,7 +3015,11 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
+             Pokepic_SetAttr(work->pokepic, POKEPIC_X, work->target);
+             BattleControllerOpponent_PlayMonAnimAndCry(work->battleSystem, work->battlerId, work->battlerType, work->pokepic, work->opponentData->pokepicAnimNarc, work->species, work->form, work->facing, work->cryParam);
+             if (work->battlerType == BATTLER_TYPE_SOLO_ENEMY || work->battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1) {
++#ifdef SDK_PORT_3DS
++                BattleControllerOpponent_SetPokemonTerrainPosition(work, 192, 88);
++#else
+                 ManagedSprite_SetPositionXY(work->terrain->sprite, 192, 88);
++#endif
+             }
+             Pokepic_StartPaletteFade(work->pokepic, 8, 0, 0, 0);
+             work->state++;
+@@ -3021,7 +3052,11 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
+             Pokepic_SetAttr(work->pokepic, POKEPIC_X, targetX);
+             BattleControllerOpponent_PlayMonAnimAndCry(work->battleSystem, work->battlerId, work->battlerType, work->pokepic, work->opponentData->pokepicAnimNarc, work->species, work->form, work->facing, work->cryParam);
+             if (work->battlerType == BATTLER_TYPE_SOLO_PLAYER || work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
++#ifdef SDK_PORT_3DS
++                BattleControllerOpponent_SetPokemonTerrainPosition(work, 64, 136);
++#else
+                 ManagedSprite_SetPositionXY(work->terrain->sprite, 64, 136);
++#endif
+             }
+             work->state++;
+@@ -3074,7 +3109,11 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
+         if (Pokepic_GetAttr(work->pokepic, POKEPIC_Y) < work->target) {
+             break;
+         }
+@@ -3085,7 +3124,11 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
+         Pokepic_SetAttr(work->pokepic, POKEPIC_Y, work->target);
+         BattleControllerOpponent_PlayMonAnimAndCry(work->battleSystem, work->battlerId, work->battlerType, work->pokepic, work->opponentData->pokepicAnimNarc, work->species, work->form, work->facing, work->cryParam);
++#ifdef SDK_PORT_3DS
++        BattleControllerOpponent_SetPokemonTerrainPosition(work, 192, 88);
++#else
+         ManagedSprite_SetPositionXY(work->terrain->sprite, 192, 88);
++#endif
+         Pokepic_StartPaletteFade(work->pokepic, 8, 0, 0, 0);
+         work->state++;
+         break;
+@@ -6484,6 +6527,13 @@ static Pokepic *BattleControllerOpponent_CreatePokepic(BattleSystem *battleSystem, PokepicManager *pokepicManager, PokepicTemplate *template, int x, int y, int z, int height, int shadowHeight, int shadowXOffset, int shadowSize, int battlerId, PokepicAnimScript *animScript, PokepicCallback callback) {
+     battlerType = BattleSystem_GetBattlerType(battleSystem, battlerId);
+     isEnemy = battlerType & BATTLER_TYPE_IS_ENEMY;
++#ifdef SDK_PORT_3DS
++    if (battlerType < 6) {
++        x += isEnemy ? 7 : -7;
++        y += isEnemy ? -12 : 12;
++    }
++#endif
+     if (isEnemy) {
+         facing = 2;
+     } else {
+         facing = 0;
+     }
+
+diff --git a/src/battle/battle_anim_ball.c b/src/battle/battle_anim_ball.c
+index 0000000..0000000 100644
+--- a/src/battle/battle_anim_ball.c
++++ b/src/battle/battle_anim_ball.c
+@@ -1935,7 +1935,20 @@ s16 BattleAnimUtil_GetBattlerTypeCoord(u32 battlerType, u32 index) {
+-    if (index == 0) {
+-        return gBattlerSlideInTargetX[battlerType][0];
++    s16 coord;
++
++    if (index == 0) {
++        coord = gBattlerSlideInTargetX[battlerType][0];
++    } else {
++        coord = gBattlerPokepicPositions[0][battlerType][index];
+     }
+-    return gBattlerPokepicPositions[0][battlerType][index];
++#ifdef SDK_PORT_3DS
++    if (battlerType < 6) {
++        if (index == 0) {
++            coord += (battlerType & BATTLER_TYPE_IS_ENEMY) ? 7 : -7;
++        } else if (index == 1) {
++            coord += (battlerType & BATTLER_TYPE_IS_ENEMY) ? -12 : 12;
++        }
++    }
++#endif
++    return coord;
+ }
+
+diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_battler_util.c
+index 0000000..0000000 100644
+--- a/src/battle/battle_anim_battler_util.c
++++ b/src/battle/battle_anim_battler_util.c
+@@ -100,6 +100,13 @@ void BattleAnimUtil_GetBattlerTypePosition(int battlerType, int unused, BattleAnimPosition *pos) {
+     BattleAnimBattlerTypePositions table = gBattleAnimBattlerTypePositions;
+     *pos = table.positions[battlerType];
++#ifdef SDK_PORT_3DS
++    if (battlerType < 6) {
++        pos->x += (battlerType & BATTLER_TYPE_IS_ENEMY) ? 7 : -7;
++        pos->y += (battlerType & BATTLER_TYPE_IS_ENEMY) ? -12 : 12;
++    }
++#endif
+ }
+
+-- 
+2.56.0
