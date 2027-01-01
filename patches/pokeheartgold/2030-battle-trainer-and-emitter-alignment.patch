@@ -18,7 +18,6 @@ the same positions as the battler and 2D animation helpers.
  src/battle/battle_controller_opponent.c | 64 ++++++++++++++++++++++-----------
  src/battle/battle_anim_battler_util.c   | 13 ++++++
  2 files changed, 58 insertions(+), 19 deletions(-)
-
 diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
 --- a/src/battle/battle_controller_opponent.c
 +++ b/src/battle/battle_controller_opponent.c
@@ -62,7 +61,8 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +    BattleControllerOpponent_SetBattleTerrainPosition(work->terrain->sprite, work->facing, x, y);
  }
  #endif
-@@ -3830,6 +3840,12 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+@@ -3820,111 +3820,126 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+ static void Task_TrainerEncounter(SysTask *task, void *data) {
      OpponentTrainerEncounterWork *work = data;
      s16 x1, y1, x2, y2;
      u32 battleType = BattleSystem_GetBattleType(work->battleSystem);
@@ -75,7 +75,23 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
  
      if (work->bgScrollCount < 33 && work->state >= 2 && (work->battlerType == BATTLER_TYPE_SOLO_PLAYER || work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1)) {
          BgSetPosTextAndCommit(BattleSystem_GetBgConfig(work->battleSystem), GF_BG_LYR_MAIN_3, BG_POS_OP_ADD_X, 4);
-@@ -3858,11 +3874,14 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+         work->bgScrollCount++;
+     }
+ 
+     switch (work->state) {
+     case TRAINER_ENCOUNTER_STATE_INIT:
+         if (ManagedSprite_GetNumFrames(work->managedSprite) > 2) {
+             ManagedSprite_SetAnimationFrame(work->managedSprite, 0);
+             ManagedSprite_SetAnim(work->managedSprite, 2);
+         }
+         work->delay = 28;
+         work->state = TRAINER_ENCOUNTER_STATE_DELAY;
+     case TRAINER_ENCOUNTER_STATE_DELAY:
+         if (--work->delay) {
+             break;
+         }
+         work->state = TRAINER_ENCOUNTER_STATE_SLIDE_IN;
+     case TRAINER_ENCOUNTER_STATE_SLIDE_IN:
          ManagedSprite_GetPositionXY(work->terrain->sprite, &x1, &y1);
          ManagedSprite_GetPositionXY(work->managedSprite, &x2, &y2);
 +#ifdef SDK_PORT_3DS
@@ -92,12 +108,20 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
                  }
              }
              ManagedSprite_GetPositionXY(work->terrain->sprite, &x1, &y1);
-@@ -3872,8 +3891,11 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+             if (work->battlerType == BATTLER_TYPE_SOLO_ENEMY || (work->battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1 && (battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES) || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_FRONTIER) || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_LINK)))) {
+                 ManagedSprite_SetPositionXY(work->managedSprite, x1, y2);
+             } else if (work->battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1) {
+                 x1 = x2 - x1;
+                 x1 -= 24;
+                 ManagedSprite_OffsetPositionXY(work->managedSprite, -x1, 0);
+             } else if (work->battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_2) {
+                 x1 = x1 - x2;
+                 x1 -= 16;
                  ManagedSprite_OffsetPositionXY(work->managedSprite, x1, 0);
              }
              ManagedSprite_GetPositionXY(work->managedSprite, &x2, &y2);
 +#ifdef SDK_PORT_3DS
-+            y2 = work->targetY;
++        y2 = work->targetY;
 +#endif
              if (x2 >= work->targetX) {
                  ManagedSprite_SetPositionXY(work->managedSprite, work->targetX, y2);
@@ -105,7 +129,16 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 -                    ManagedSprite_SetPositionXY(work->terrain->sprite, 192, 88);
 +                    BattleControllerOpponent_SetBattleTerrainPosition(work->terrain->sprite, work->facing, 192, 88);
                  }
-@@ -3883,8 +3905,8 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+                 if (ManagedSprite_GetNumFrames(work->managedSprite) > 1) {
+                     ManagedSprite_SetAnimationFrame(work->managedSprite, 0);
+                     ManagedSprite_SetAnim(work->managedSprite, 1);
+                     work->ballFlashStarted = 0;
+                     work->state = TRAINER_ENCOUNTER_STATE_ANIMATE;
+                 } else {
+                     work->state = TRAINER_ENCOUNTER_STATE_END;
+                 }
+             }
+         } else {
              if (work->battlerType == BATTLER_TYPE_SOLO_PLAYER || work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
                  if (x1 > 64) {
                      ManagedSprite_OffsetPositionXY(work->terrain->sprite, -8, 0);
@@ -115,17 +148,27 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
                  }
              }
              ManagedSprite_GetPositionXY(work->terrain->sprite, &x1, &y1);
-@@ -3894,6 +3916,9 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+             if (work->battlerType == BATTLER_TYPE_SOLO_PLAYER || (work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1 && (battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES) || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_FRONTIER) || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_TAG) || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_LINK)))) {
+                 ManagedSprite_SetPositionXY(work->managedSprite, x1, y2);
+             } else if (work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
+                 x1 = x1 - x2;
+                 x1 -= 24;
+                 ManagedSprite_OffsetPositionXY(work->managedSprite, x1, 0);
+             } else if (work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_2) {
+                 x1 = x2 - x1;
+                 x1 -= 16;
                  ManagedSprite_OffsetPositionXY(work->managedSprite, -x1, 0);
              }
              ManagedSprite_GetPositionXY(work->managedSprite, &x2, &y2);
 +#ifdef SDK_PORT_3DS
-+            y2 = work->targetY;
++        y2 = work->targetY;
 +#endif
+             if (work->pokepic != NULL) {
+                 Pokepic_SetAttr(work->pokepic, POKEPIC_X, x2);
+             }
              if (x2 <= work->targetX) {
                  if (work->pokepic != NULL) {
                      Pokepic_Delete(work->pokepic);
-@@ -3900,6 +3925,6 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
                  }
                  ManagedSprite_SetPositionXY(work->managedSprite, work->targetX, y2);
                  if (work->battlerType == BATTLER_TYPE_SOLO_PLAYER || work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
@@ -133,6 +176,23 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +                    BattleControllerOpponent_SetBattleTerrainPosition(work->terrain->sprite, work->facing, 64, 136);
                  }
                  work->state = TRAINER_ENCOUNTER_STATE_END;
+             }
+         }
+         break;
+     case TRAINER_ENCOUNTER_STATE_ANIMATE:
+         if (ManagedSprite_IsAnimated(work->managedSprite) == TRUE) {
+             if (!OpponentTrainerEncounter_HandleAnimFrame(work, work->managedSprite)) {
+                 break;
+             }
+         }
+         work->state = TRAINER_ENCOUNTER_STATE_END;
+     case TRAINER_ENCOUNTER_STATE_END:
+         BattleController_EmitCommandComplete(work->battleSystem, work->battlerId, work->command);
+         Heap_Free(work);
+         SysTask_Destroy(task);
+         break;
+     }
+ }
 @@ -2121,9 +2150,9 @@ static void OpponentData_TrainerEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketTrainerEncounter *packet) {
      if (opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) {
          work->facing = 2;
@@ -191,11 +251,13 @@ diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_batt
 +#define KJ_BATTLE_ANIM_EMITTER_PIXEL 172
 +
  int BattleAnimUtil_GetBattlerType(BattleAnimSystem *system, int battler) {
-diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_battler_util.c
---- a/src/battle/battle_anim_battler_util.c
-+++ b/src/battle/battle_anim_battler_util.c
-@@ -111,5 +111,14 @@ static void BattleAnimUtil_GetEmitterPosition(int battlerType, VecFx32 *pos, int unused, int perspective, int kind) {
+@@ -117,11 +119,20 @@ static void BattleAnimUtil_GetEmitterPosition(int battlerType, VecFx32 *pos, int unused, int perspective, int kind) {
+     BattleAnimEmitterPositions table = gBattleAnimEmitterPositions;
+     VecFx32 *positions = table.positions[battlerType];
+     int index = perspective + kind * 2;
      fx32 z = positions[index].z;
+     fx32 y = positions[index].y;
+     fx32 x = positions[index].x;
      pos->x = x;
      pos->y = y;
      pos->z = z;
@@ -209,5 +271,6 @@ diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_batt
 +    }
 +#endif
  }
-*** End Patch
- 
+
+-- 
+2.56.0
