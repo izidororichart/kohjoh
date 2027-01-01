@@ -1,4 +1,4 @@
 # Written by `xtask engine-sync`; do not edit.
 repository = "https://github.com/izidororichart/pndse.git"
-commit = "87fee23184cc1c5f8bfa9fc9d12e80678bee55b2"
-tree = "sha256:e3d8268d2c2e12dabbcf3275cc09145656d660bdb2eaf27fd538d912a5b2f449"
+commit = "0426ff5ca8eab962b5fa2510e0843ba121e158d6"
+tree = "sha256:34dce19f56785410af83d6056e0675abb8dac64552bb2e740069d2e27d9a55fd"
