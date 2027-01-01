@@ -44,7 +44,7 @@ diff --git a/src/sprite.c b/src/sprite.c
 diff --git a/src/battle/battle_hp_bar.c b/src/battle/battle_hp_bar.c
 --- a/src/battle/battle_hp_bar.c
 +++ b/src/battle/battle_hp_bar.c
-@@ -644,25 +644,36 @@
+@@ -644,26 +644,37 @@
      BattleHpBar_LoadBoxResources(spriteSystem, spriteManager, narc, plttData, hpBar->type);
      hpBar->boxObj = BattleHpBar_CreateBoxSprite(spriteSystem, spriteManager, hpBar->type);
  #ifdef SDK_PORT_3DS
@@ -73,7 +73,7 @@ diff --git a/src/battle/battle_hp_bar.c b/src/battle/battle_hp_bar.c
 +        break;
 +    }
  #endif
-
+ 
      BattleHpBar_LoadArrowResources(spriteSystem, spriteManager, narc, plttData, hpBar->type);
      if (hpBar->arrowObj) {
  #ifdef SDK_PORT_3DS
@@ -115,10 +115,10 @@ diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
 diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
 --- a/src/battle/battle_controller_opponent.c
 +++ b/src/battle/battle_controller_opponent.c
-@@ -413,5 +413,19 @@ typedef struct OpponentPokemonEncounterWork {
+@@ -413,6 +413,20 @@ typedef struct OpponentPokemonEncounterWork {
      u8 form;
  } OpponentPokemonEncounterWork;
-
+ 
 +#ifdef SDK_PORT_3DS
 +static void BattleControllerOpponent_SetPokemonTerrainPosition(OpponentPokemonEncounterWork *work,
 +                                                                int x, int y) {
