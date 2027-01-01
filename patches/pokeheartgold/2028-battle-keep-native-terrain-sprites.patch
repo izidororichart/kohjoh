@@ -29,13 +29,13 @@ diff --git a/src/battle/battle_system.c b/src/battle/battle_system.c
  
 +#ifndef SDK_PORT_3DS
      vram = (u8 *)0x6400000;
-@@ -916,5 +919,6 @@ void BattleSystem_SetBackground(BattleSystem *battleSystem) {
+@@ -916,4 +919,5 @@ void BattleSystem_SetBackground(BattleSystem *battleSystem) {
          }
      }
 +#endif
  
      BG_LoadCharTilesData(battleSystem->bgConfig, 3, battleSystem->bgTiles, 0x10000, 0);
-@@ -921,4 +925,6 @@ void BattleSystem_SetBackground(BattleSystem *battleSystem) {
+@@ -921,5 +925,7 @@ void BattleSystem_SetBackground(BattleSystem *battleSystem) {
      BG_LoadCharTilesData(battleSystem->bgConfig, 3, battleSystem->bgTiles, 0x10000, 0);
  
 +#ifndef SDK_PORT_3DS
