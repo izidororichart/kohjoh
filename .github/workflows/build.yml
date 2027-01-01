@@ -23,15 +23,6 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Bootstrap the game source
         run: python3 tools/game/bootstrap.py
-      - name: Diagnose engine tree hash
-        run: |
-          python3 - <<'PY'
-          import sys
-          from pathlib import Path
-          sys.path.insert(0, "engine/tools")
-          from xtask.engine import tree_hash
-          print("Engine tree hash:", tree_hash(Path("engine")))
-          PY
       - name: Lint and test
         run: python3 engine/tools/xtask check
   build:
