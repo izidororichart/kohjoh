@@ -253,7 +253,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
                  }
                  work->state = TRAINER_ENCOUNTER_STATE_END;
              }
-@@ -6514,5 +6567,11 @@
+@@ -6514,5 +6572,11 @@
      battlerType = BattleSystem_GetBattlerType(battleSystem, battlerId);
      isEnemy = battlerType & BATTLER_TYPE_IS_ENEMY;
 +#ifdef SDK_PORT_3DS
