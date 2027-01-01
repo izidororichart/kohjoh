@@ -99,7 +99,7 @@ diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
          SysTask_Destroy(task);
      }
  }
-@@ -1195,5 +1195,5 @@ void BattleSystem_StartMessageBoxSlide(BattleSystem *battleSystem) {
+@@ -1195,5 +1199,5 @@ void BattleSystem_StartMessageBoxSlide(BattleSystem *battleSystem) {
 -    if (battleSystem->bgScrollY != -51) {
 +    if (battleSystem->bgScrollY != -63) {
          return;
@@ -130,7 +130,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
  typedef struct OpponentPokepicAnimParams {
      u8 shadowSize;
      s8 shadowXOffset;
-@@ -1919,9 +1919,17 @@ static void OpponentData_PokemonEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketPokemonEncounter *packet) {
+@@ -1919,9 +1933,17 @@ static void OpponentData_PokemonEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketPokemonEncounter *packet) {
      if (opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) {
          work->facing = 2;
          work->terrain = BattleSystem_GetBattleTerrain(battleSystem, 1);
@@ -148,7 +148,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
          ManagedSprite_SetPositionXY(work->terrain->sprite, gBattlerPokepicPositions[0][opponentData->battlerType & BATTLER_TYPE_IS_ENEMY][0], 136);
 +#endif
      }
-@@ -1948,8 +1948,15 @@ static void OpponentData_PokemonEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketPokemonEncounter *packet) {
+@@ -1948,8 +1970,15 @@ static void OpponentData_PokemonEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketPokemonEncounter *packet) {
          y = Pokepic_GetAttr(work->pokepic, POKEPIC_Y);
          Pokepic_SetAttr(work->pokepic, POKEPIC_SHADOW_SIZE, 0);
 +#ifdef SDK_PORT_3DS
@@ -164,7 +164,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +        work->target += (opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) ? 7 : -7;
 +#endif
      }
-@@ -2960,6 +2960,10 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
+@@ -2960,6 +2989,10 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
                  if (coords[1] < 192) {
                      ManagedSprite_OffsetPositionXY(work->terrain->sprite, 8, 0);
                  } else {
@@ -175,7 +175,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +#endif
                  }
              }
-@@ -2988,6 +2988,10 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
+@@ -2988,6 +3021,10 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
              BattleControllerOpponent_PlayMonAnimAndCry(work->battleSystem, work->battlerId, work->battlerType, work->pokepic, work->opponentData->pokepicAnimNarc, work->species, work->form, work->facing, work->cryParam);
              if (work->battlerType == BATTLER_TYPE_SOLO_ENEMY || work->battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1) {
 +#ifdef SDK_PORT_3DS
@@ -186,7 +186,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
              }
              Pokepic_StartPaletteFade(work->pokepic, 8, 0, 0, 0);
              work->state++;
-@@ -2998,6 +2998,10 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
+@@ -2998,6 +3035,10 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
                  if (coords[1] > 64) {
                      ManagedSprite_OffsetPositionXY(work->terrain->sprite, -8, 0);
                  } else {
@@ -197,7 +197,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +#endif
                  }
              }
-@@ -3021,5 +3021,9 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
+@@ -3021,5 +3062,9 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
              BattleControllerOpponent_PlayMonAnimAndCry(work->battleSystem, work->battlerId, work->battlerType, work->pokepic, work->opponentData->pokepicAnimNarc, work->species, work->form, work->facing, work->cryParam);
              if (work->battlerType == BATTLER_TYPE_SOLO_PLAYER || work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
 +#ifdef SDK_PORT_3DS
@@ -207,7 +207,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +#endif
              }
              work->state++;
-@@ -3070,9 +3070,13 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
+@@ -3070,9 +3115,13 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
          ManagedSprite_GetPositionXY(work->terrain->sprite, &coords[1], &coords[0]);
          if (work->battlerType == BATTLER_TYPE_SOLO_ENEMY || work->battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1) {
              if (coords[1] < 192) {
@@ -221,7 +221,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
              }
          }
          ManagedSprite_GetPositionXY(work->terrain->sprite, &coords[1], &coords[0]);
-@@ -3085,6 +3085,10 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
+@@ -3085,6 +3134,10 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
          Pokepic_SetAttr(work->pokepic, POKEPIC_Y, work->target);
          BattleControllerOpponent_PlayMonAnimAndCry(work->battleSystem, work->battlerId, work->battlerType, work->pokepic, work->opponentData->pokepicAnimNarc, work->species, work->form, work->facing, work->cryParam);
 +#ifdef SDK_PORT_3DS
@@ -232,7 +232,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
          Pokepic_StartPaletteFade(work->pokepic, 8, 0, 0, 0);
          work->state++;
          break;
-@@ -6484,6 +6484,12 @@ static Pokepic *BattleControllerOpponent_CreatePokepic(BattleSystem *battleSystem, PokepicManager *pokepicManager, PokepicTemplate *template, int x, int y, int z, int height, int shadowHeight, int shadowXOffset, int shadowSize, int battlerId, PokepicAnimScript *animScript, PokepicCallback callback) {
+@@ -6484,6 +6537,12 @@ static Pokepic *BattleControllerOpponent_CreatePokepic(BattleSystem *battleSystem, PokepicManager *pokepicManager, PokepicTemplate *template, int x, int y, int z, int height, int shadowHeight, int shadowXOffset, int shadowSize, int battlerId, PokepicAnimScript *animScript, PokepicCallback callback) {
      battlerType = BattleSystem_GetBattlerType(battleSystem, battlerId);
      isEnemy = battlerType & BATTLER_TYPE_IS_ENEMY;
 +#ifdef SDK_PORT_3DS
