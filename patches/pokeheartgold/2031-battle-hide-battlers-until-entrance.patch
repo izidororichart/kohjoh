@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenAI <noreply@openai.com>
+Date: Fri, 1 Jan 2027 23:58:00 -0300
+Subject: [PATCH] battle: hide battlers until their entrance begins
+
+The 3DS exposes the parts of the native DS canvas that used to be off-screen.
+Battlers start at the original DS coordinates (x=-80 and x=336), so their
+edges can be seen before the encounter task begins its slide-in. Keep the
+trainer sprite and Pokepic hidden during the normal delay, then reveal them
+on the first slide-in frame.
+
+Apply the same Pokepic visibility timing to the Giratina encounter path.
+
+---
+ src/battle/battle_controller_opponent.c | 30 ++++++++++++++++++++++++++++++
+ 1 file changed, 30 insertions(+)
+
+diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
+--- a/src/battle/battle_controller_opponent.c
++++ b/src/battle/battle_controller_opponent.c
+@@ -1980,6 +1980,10 @@ static void OpponentData_PokemonEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketPokemonEncounter *packet) {
+     battlerType = opponentData->battlerType;
+     work->pokepic = opponentData->pokepic = BattleControllerOpponent_CreatePokepic(battleSystem, pokepicManager, &pokepicTemplate, gBattlerPokepicPositions[0][battlerType][0], gBattlerPokepicPositions[0][battlerType][1], gBattlerPokepicPositions[0][battlerType][2], height, anim.shadowHeight, anim.shadowXOffset, anim.shadowSize, opponentData->battlerId, anim.scripts, NULL);
+ 
++#ifdef SDK_PORT_3DS
++    Pokepic_SetAttr(work->pokepic, POKEPIC_NODRAW, TRUE);
++#endif
++
+     if (work->facing == 2) {
+         Pokepic_StartPaletteFade(work->pokepic, 8, 8, 0, 0);
+     }
+@@ -3020,6 +3024,9 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
+         if (--work->delay) {
+             break;
+         }
++#ifdef SDK_PORT_3DS
++        Pokepic_SetAttr(work->pokepic, POKEPIC_NODRAW, FALSE);
++#endif
+         work->state++;
+     case ENCOUNTER_STATE_SLIDE_IN:
+         if (work->facing == 2) {
+@@ -3068,6 +3075,9 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
+     case 1:
+         if (--work->delay) {
+             break;
+         }
++#ifdef SDK_PORT_3DS
++        Pokepic_SetAttr(work->pokepic, POKEPIC_NODRAW, FALSE);
++#endif
+         work->state++;
+     case 2:
+         ManagedSprite_GetPositionXY(work->terrain->sprite, &coords[1], &coords[0]);
+@@ -2197,6 +2207,10 @@ static void OpponentData_TrainerEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketTrainerEncounter *packet) {
+     } else {
+         work->pokepic = NULL;
+     }
++#ifdef SDK_PORT_3DS
++    ManagedSprite_SetDrawFlag(work->managedSprite, FALSE);
++    if (work->pokepic != NULL) Pokepic_SetAttr(work->pokepic, POKEPIC_NODRAW, TRUE);
++#endif
+     work->targetX = gBattlerSlideInTargetX[position][0];
+ #ifdef SDK_PORT_3DS
+     if (opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) {
+@@ -3860,6 +3874,11 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
+     case TRAINER_ENCOUNTER_STATE_DELAY:
+         if (--work->delay) {
+             break;
+         }
++#ifdef SDK_PORT_3DS
++        ManagedSprite_SetDrawFlag(work->managedSprite, TRUE);
++        if (work->pokepic != NULL) Pokepic_SetAttr(work->pokepic, POKEPIC_NODRAW, FALSE);
++#endif
+         work->state = TRAINER_ENCOUNTER_STATE_SLIDE_IN;
+     case TRAINER_ENCOUNTER_STATE_SLIDE_IN:
+         ManagedSprite_GetPositionXY(work->terrain->sprite, &x1, &y1);
+-- 
+2.56.0
