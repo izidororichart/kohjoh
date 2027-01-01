@@ -10,14 +10,14 @@ sprites alive as native 1x OBJs and clear only the copied platform tile
 regions from BG3. Release the sprites when the battle exits.
 
 ---
- src/battle/battle_system.c | 14 ++++++++++----
+ src/battle/battle_system.c | 11 +++++++++++
  src/battle/battle_main.c   |  8 ++++++++
- 2 files changed, 18 insertions(+), 4 deletions(-)
+ 2 files changed, 19 insertions(+)
 
 diff --git a/src/battle/battle_system.c b/src/battle/battle_system.c
 --- a/src/battle/battle_system.c
 +++ b/src/battle/battle_system.c
-@@ -918,5 +918,13 @@ void BattleSystem_SetBackground(BattleSystem *battleSystem) {
+@@ -918,5 +918,16 @@ void BattleSystem_SetBackground(BattleSystem *battleSystem) {
 +#ifdef SDK_PORT_3DS
 +    /* Keep the platforms as native OBJ sprites. These are their copied BG3
 +     * character-data regions: the player occupies 0x9800..0x9FFF, while the
@@ -34,13 +34,10 @@ diff --git a/src/battle/battle_system.c b/src/battle/battle_system.c
      BattleTerrain_Free(&battleSystem->terrains[1]);
 +#endif
  }
- 
- u8 *BattleSystem_GetBattleBgTiles(BattleSystem *battleSystem) {
 diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
 --- a/src/battle/battle_main.c
 +++ b/src/battle/battle_main.c
-@@ -455,5 +455,13 @@ void Battle_BattleExit(OverlayManager *man) {
-     }
+@@ -455,4 +455,12 @@ void Battle_BattleExit(OverlayManager *man) {
      PokepicManager_Delete(battleSystem->pokepicManager);
 +#ifdef SDK_PORT_3DS
 +    if (battleSystem->terrains[0].sprite != NULL) {
