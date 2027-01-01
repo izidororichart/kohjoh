@@ -278,7 +278,7 @@ diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_batt
 +#ifdef SDK_PORT_3DS
 +    if (battlerType < 6) {
 +        pos->x += (battlerType & BATTLER_TYPE_IS_ENEMY) ? 7 : -7;
-+        pos->y += (battlerType & BATTLER_TYPE_IS_ENEMY) ? -12 : 15;
++        pos->y += (battlerType & BATTLER_TYPE_IS_ENEMY) ? -12 : 18;
 +    }
 +#endif
  }
