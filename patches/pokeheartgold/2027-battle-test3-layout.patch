@@ -21,6 +21,7 @@ battler coordinates follow the same offsets.
 diff --git a/include/sprite.h b/include/sprite.h
 --- a/include/sprite.h
 +++ b/include/sprite.h
++++ b/include/sprite.h
 @@ -87,6 +87,7 @@ typedef struct Sprite {
      struct Sprite *prev;                                 // 0fc
      struct Sprite *next;                                 // 100
@@ -33,6 +34,7 @@ diff --git a/include/sprite.h b/include/sprite.h
 diff --git a/src/sprite.c b/src/sprite.c
 --- a/src/sprite.c
 +++ b/src/sprite.c
++++ b/src/sprite.c
 @@ -609,5 +609,6 @@ static void SpriteList_DrawSprite_Active(SpriteList *spriteList, Sprite *sprite) {
      VecFx32 matrix = sprite->matrix;
  #ifdef SDK_PORT_3DS
@@ -44,25 +46,24 @@ diff --git a/src/sprite.c b/src/sprite.c
 diff --git a/src/battle/battle_hp_bar.c b/src/battle/battle_hp_bar.c
 --- a/src/battle/battle_hp_bar.c
 +++ b/src/battle/battle_hp_bar.c
-@@ -644,7 +644,37 @@ void BattleHpBar_LoadResources(BattleHpBar *hpBar) {
- 
+@@ -644,25 +644,36 @@
      BattleHpBar_LoadBoxResources(spriteSystem, spriteManager, narc, plttData, hpBar->type);
      hpBar->boxObj = BattleHpBar_CreateBoxSprite(spriteSystem, spriteManager, hpBar->type);
-+#ifdef SDK_PORT_3DS
-+    switch (hpBar->type) {
-+    case HP_BAR_TYPE_SINGLE_ENEMY:
-+    case HP_BAR_TYPE_DOUBLE_ENEMY_LHS:
-+    case HP_BAR_TYPE_DOUBLE_ENEMY_RHS:
-+        hpBar->boxObj->sprite->wideHpOffset = -66;
-+        break;
-+    case HP_BAR_TYPE_SINGLE_PLAYER:
-+    case HP_BAR_TYPE_DOUBLE_PLAYER_LHS:
-+    case HP_BAR_TYPE_DOUBLE_PLAYER_RHS:
-+    case HP_BAR_TYPE_SAFARI:
-+    case HP_BAR_TYPE_PALPARK:
-+        hpBar->boxObj->sprite->wideHpOffset = 72;
-+        break;
-+    }
+ #ifdef SDK_PORT_3DS
+     switch (hpBar->type) {
+     case HP_BAR_TYPE_SINGLE_ENEMY:
+     case HP_BAR_TYPE_DOUBLE_ENEMY_LHS:
+     case HP_BAR_TYPE_DOUBLE_ENEMY_RHS:
+         hpBar->boxObj->sprite->wideHpOffset = -66;
+         break;
+     case HP_BAR_TYPE_SINGLE_PLAYER:
+     case HP_BAR_TYPE_DOUBLE_PLAYER_LHS:
+     case HP_BAR_TYPE_DOUBLE_PLAYER_RHS:
+     case HP_BAR_TYPE_SAFARI:
+     case HP_BAR_TYPE_PALPARK:
+         hpBar->boxObj->sprite->wideHpOffset = 72;
+         break;
+     }
 +    switch (hpBar->type) {
 +    case HP_BAR_TYPE_SINGLE_ENEMY:
 +    case HP_BAR_TYPE_DOUBLE_ENEMY_LHS:
@@ -73,19 +74,19 @@ diff --git a/src/battle/battle_hp_bar.c b/src/battle/battle_hp_bar.c
 +        hpBar->boxObj->sprite->wideHpOffsetY = 12;
 +        break;
 +    }
-+#endif
+ #endif
 
      BattleHpBar_LoadArrowResources(spriteSystem, spriteManager, narc, plttData, hpBar->type);
      if (hpBar->arrowObj) {
-+#ifdef SDK_PORT_3DS
-+        hpBar->arrowObj->sprite->wideHpOffset = hpBar->boxObj->sprite->wideHpOffset;
+ #ifdef SDK_PORT_3DS
+         hpBar->arrowObj->sprite->wideHpOffset = hpBar->boxObj->sprite->wideHpOffset;
 +        hpBar->arrowObj->sprite->wideHpOffsetY = hpBar->boxObj->sprite->wideHpOffsetY;
-+#endif
+ #endif
          Sprite_SetPositionXY(hpBar->arrowObj->sprite, tmplate->x - sHpBarArrowXOffsets[hpBar->type], tmplate->y + 0);
      }
-
 diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
 --- a/src/battle/battle_main.c
++++ b/src/battle/battle_main.c
 +++ b/src/battle/battle_main.c
 @@ -337,6 +337,6 @@ void Battle_BattleInit(OverlayManager *manager) {
      /* The port shows backdrop behind the message box, so the box stays below
@@ -116,6 +117,7 @@ diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
 
 diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
 --- a/src/battle/battle_controller_opponent.c
++++ b/src/battle/battle_controller_opponent.c
 +++ b/src/battle/battle_controller_opponent.c
 @@ -413,5 +413,19 @@ typedef struct OpponentPokemonEncounterWork {
      u8 form;
@@ -217,6 +219,20 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +#endif
              }
              work->state++;
+@@ -3070,5 +3110,13 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
+         ManagedSprite_GetPositionXY(work->terrain->sprite, &coords[1], &coords[0]);
+         if (work->battlerType == BATTLER_TYPE_SOLO_ENEMY || work->battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1) {
+             if (coords[1] < 192) {
+                 ManagedSprite_OffsetPositionXY(work->terrain->sprite, 8, 0);
+             } else {
++#ifdef SDK_PORT_3DS
++                BattleControllerOpponent_SetPokemonTerrainPosition(work, 192, 88);
++#else
++                ManagedSprite_SetPositionXY(work->terrain->sprite, 192, 88);
++#endif
++            }
++        }
++        ManagedSprite_GetPositionXY(work->terrain->sprite, &coords[1], &coords[0]);
 @@ -3085,6 +3134,10 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
          Pokepic_SetAttr(work->pokepic, POKEPIC_Y, work->target);
          BattleControllerOpponent_PlayMonAnimAndCry(work->battleSystem, work->battlerId, work->battlerType, work->pokepic, work->opponentData->pokepicAnimNarc, work->species, work->form, work->facing, work->cryParam);
@@ -245,6 +261,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 diff --git a/src/battle/battle_anim_ball.c b/src/battle/battle_anim_ball.c
 --- a/src/battle/battle_anim_ball.c
 +++ b/src/battle/battle_anim_ball.c
++++ b/src/battle/battle_anim_ball.c
 @@ -1935,5 +1935,18 @@ s16 BattleAnimUtil_GetBattlerTypeCoord(u32 battlerType, u32 index) {
 -    if (index == 0) {
 -        return gBattlerSlideInTargetX[battlerType][0];
@@ -270,6 +287,7 @@ diff --git a/src/battle/battle_anim_ball.c b/src/battle/battle_anim_ball.c
 
 diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_battler_util.c
 --- a/src/battle/battle_anim_battler_util.c
++++ b/src/battle/battle_anim_battler_util.c
 +++ b/src/battle/battle_anim_battler_util.c
 @@ -100,3 +100,9 @@ void BattleAnimUtil_GetBattlerTypePosition(int battlerType, int unused, BattleAnimPosition *pos) {
      BattleAnimBattlerTypePositions table = gBattleAnimBattlerTypePositions;
