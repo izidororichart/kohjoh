@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenAI <noreply@openai.com>
+Date: Fri, 1 Jan 2027 17:45:00 -0300
+Subject: [PATCH] battle: keep terrain platforms as native OBJ sprites
+
+The game copies both platform sprites into BG3 and frees the original OBJ
+sprites before the active battle. BG3 then follows the wide background
+layout, which stretches the platforms. On the 3DS port, leave the terrain
+sprites alive as native 1x OBJs and clear only the copied platform tile
+regions from BG3. Release the sprites when the battle exits.
+
+---
+ src/battle/battle_system.c | 14 ++++++++++----
+ src/battle/battle_main.c   |  8 ++++++++
+ 2 files changed, 18 insertions(+), 4 deletions(-)
+
+diff --git a/src/battle/battle_system.c b/src/battle/battle_system.c
+--- a/src/battle/battle_system.c
++++ b/src/battle/battle_system.c
+@@ -918,6 +918,14 @@ void BattleSystem_SetBackground(BattleSystem *battleSystem) {
++#ifdef SDK_PORT_3DS
++    /* Keep the platforms as native OBJ sprites. These are their copied BG3
++     * character-data regions: the player occupies 0x9800..0x9FFF, while the
++     * enemy occupies columns 16..31 of rows 20..27. */
++    MIi_CpuClearFast(0, &battleSystem->bgTiles[0x9800], 0x800);
++    for (bgY = 20; bgY < 28; bgY++) {
++        MIi_CpuClearFast(0, &battleSystem->bgTiles[bgY * 0x800 + 16 * 0x40], 16 * 0x40);
++    }
++#endif
+     BG_LoadCharTilesData(battleSystem->bgConfig, 3, battleSystem->bgTiles, 0x10000, 0);
+ 
++#ifndef SDK_PORT_3DS
+     BattleTerrain_Free(&battleSystem->terrains[0]);
+     BattleTerrain_Free(&battleSystem->terrains[1]);
++#endif
+ }
+ 
+ u8 *BattleSystem_GetBattleBgTiles(BattleSystem *battleSystem) {
+diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
+--- a/src/battle/battle_main.c
++++ b/src/battle/battle_main.c
+@@ -455,6 +455,14 @@ void Battle_BattleExit(OverlayManager *man) {
+     }
+     PokepicManager_Delete(battleSystem->pokepicManager);
++#ifdef SDK_PORT_3DS
++    if (battleSystem->terrains[0].sprite != NULL) {
++        BattleTerrain_Free(&battleSystem->terrains[0]);
++    }
++    if (battleSystem->terrains[1].sprite != NULL) {
++        BattleTerrain_Free(&battleSystem->terrains[1]);
++    }
++#endif
+     if (battleSystem->graphicsMode != 2) {
+         BattleSystem_FreeGraphics(battleSystem);
+     }
+-- 
+2.56.0
