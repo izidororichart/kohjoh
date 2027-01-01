@@ -2,12 +2,10 @@ From 8cbb4a19ab781611ff1767035dcaea6b47baeded Mon Sep 17 00:00:00 2001
 From: terezi <jules@foxtails.me>
 Date: Fri, 1 Jan 2027 20:30:00 -0500
 Subject: [PATCH] battle: match the TESTE3 widescreen layout
-
 Keep the battle scene in its native 1x coordinate space while moving the
 battlers, platforms and HP boxes to the positions measured in TESTE3.
 Move the message box down by 12 pixels. Battle animation screen-space
 battler coordinates follow the same offsets.
-
 ---
  include/sprite.h                        |  1 +
  src/sprite.c                            |  1 +
@@ -17,7 +15,6 @@ battler coordinates follow the same offsets.
  src/battle/battle_anim_ball.c           | 16 ++++++--
  src/battle/battle_anim_battler_util.c   |  6 +++
  7 files changed, 92 insertions(+), 18 deletions(-)
-
 diff --git a/include/sprite.h b/include/sprite.h
 --- a/include/sprite.h
 +++ b/include/sprite.h
@@ -29,7 +26,6 @@ diff --git a/include/sprite.h b/include/sprite.h
 +    s8 wideHpOffsetY;
  #endif
  } Sprite;
-
 diff --git a/src/sprite.c b/src/sprite.c
 --- a/src/sprite.c
 +++ b/src/sprite.c
@@ -40,7 +36,6 @@ diff --git a/src/sprite.c b/src/sprite.c
 +    matrix.y += (s32)sprite->wideHpOffsetY * FX32_ONE;
  #endif
      NNS_G2dSetRendererImageProxy(spriteList->renderer, &sprite->imageProxy, &sprite->paletteProxy);
-
 diff --git a/src/battle/battle_hp_bar.c b/src/battle/battle_hp_bar.c
 --- a/src/battle/battle_hp_bar.c
 +++ b/src/battle/battle_hp_bar.c
@@ -111,7 +106,6 @@ diff --git a/src/battle/battle_main.c b/src/battle/battle_main.c
      }
      battleSystem->scrollBgTask = (u32)SysTask_CreateOnVBlankQueue(VBlankTask_ScrollBattleBackground, battleSystem, 1200);
  }
-
 diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
 --- a/src/battle/battle_controller_opponent.c
 +++ b/src/battle/battle_controller_opponent.c
@@ -154,7 +148,6 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
          ManagedSprite_SetPositionXY(work->terrain->sprite, gBattlerPokepicPositions[0][opponentData->battlerType & BATTLER_TYPE_IS_ENEMY][0], 136);
 +#endif
      }
-
 @@ -1948,8 +1948,15 @@ static void OpponentData_PokemonEncounter(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketPokemonEncounter *packet) {
          y = Pokepic_GetAttr(work->pokepic, POKEPIC_Y);
          Pokepic_SetAttr(work->pokepic, POKEPIC_SHADOW_SIZE, 0);
@@ -171,7 +164,6 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +        work->target += (opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) ? 7 : -7;
 +#endif
      }
-
 @@ -2960,6 +2960,10 @@ static void Task_PokemonEncounter(SysTask *task, void *data) {
                  if (coords[1] < 192) {
                      ManagedSprite_OffsetPositionXY(work->terrain->sprite, 8, 0);
@@ -253,7 +245,6 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
          facing = 2;
      } else {
      }
-
 diff --git a/src/battle/battle_anim_ball.c b/src/battle/battle_anim_ball.c
 --- a/src/battle/battle_anim_ball.c
 +++ b/src/battle/battle_anim_ball.c
@@ -279,7 +270,6 @@ diff --git a/src/battle/battle_anim_ball.c b/src/battle/battle_anim_ball.c
 +#endif
 +    return coord;
  }
-
 diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_battler_util.c
 --- a/src/battle/battle_anim_battler_util.c
 +++ b/src/battle/battle_anim_battler_util.c
@@ -293,6 +283,5 @@ diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_batt
 +    }
 +#endif
  }
-
 -- 
 2.56.0
