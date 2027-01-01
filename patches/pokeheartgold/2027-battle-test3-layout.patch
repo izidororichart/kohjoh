@@ -266,7 +266,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
          facing = 2;
      } else {
      }
-@@ -6884,5 +6948,10 @@ static ManagedSprite *BattleControllerOpponent_CreateTrainerSprite(BattleSystem *battleSystem, int position, int trainerClass, int resTag, BOOL isLink, s16 x, s16 y) {
+@@ -6884,5 +6947,10 @@ static ManagedSprite *BattleControllerOpponent_CreateTrainerSprite(BattleSystem *battleSystem, int position, int trainerClass, int resTag, BOOL isLink, s16 x, s16 y) {
      SpriteSystem *spriteSystem;
      SpriteManager *spriteManager;
      PaletteData *paletteData;
