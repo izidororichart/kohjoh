@@ -120,7 +120,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +        x += 7;
 +        y -= 12;
 +    } else {
-+        y += 26;
++        y += 40;
 +    }
 +    ManagedSprite_SetPositionXY(work->terrain->sprite, x, y);
 +}
@@ -237,7 +237,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +#ifdef SDK_PORT_3DS
 +    if (battlerType < 6) {
 +        x += isEnemy ? 7 : -7;
-+        y += isEnemy ? -12 : 15;
++        y += isEnemy ? -12 : 18;
 +    }
 +#endif
      if (isEnemy) {
