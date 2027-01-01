@@ -207,7 +207,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +#endif
              }
              work->state++;
-@@ -3070,5 +3070,13 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
+@@ -3070,6 +3070,13 @@ static void Task_GiratinaEncounter(SysTask *task, void *data) {
          ManagedSprite_GetPositionXY(work->terrain->sprite, &coords[1], &coords[0]);
          if (work->battlerType == BATTLER_TYPE_SOLO_ENEMY || work->battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1) {
              if (coords[1] < 192) {
@@ -216,7 +216,7 @@ diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_control
 +#ifdef SDK_PORT_3DS
 +                BattleControllerOpponent_SetPokemonTerrainPosition(work, 192, 88);
 +#else
-+                ManagedSprite_SetPositionXY(work->terrain->sprite, 192, 88);
+                 ManagedSprite_SetPositionXY(work->terrain->sprite, 192, 88);
 +#endif
 +            }
 +        }
