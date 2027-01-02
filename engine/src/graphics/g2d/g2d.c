@@ -1214,6 +1214,9 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                         /* The per-scene policy selects 1x for battle culling;
                          * the PICA fixup must use that same world projection. */
                         kj_world_view_init_display(&shifted.world, KJ_FIELD_SCALE_1X);
+                        /* One-pixel top bleed test for the visible seam at
+                         * the centered 1x battle canvas boundary (y = 24). */
+                        shifted.world.offset_y -= 1.0f;
                     }
                     if (c->nrows) {
                         const float dx = (float)kj_layout_shift3d(c->rows, c->nrows);
