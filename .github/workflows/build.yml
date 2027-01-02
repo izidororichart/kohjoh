@@ -21,8 +21,6 @@ jobs:
           echo "CLANG_FORMAT=/opt/clang-format/bin/clang-format" >> "$GITHUB_ENV"
       - name: Trust the checkout inside the container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: Diagnose engine mirror tree hash
-        run: python3 -c 'import sys; from pathlib import Path; sys.path.insert(0, "engine/tools"); from xtask.engine import tree_hash; print("ENGINE_TREE_HASH=" + tree_hash(Path("engine")))'
       - name: Bootstrap the game source
         run: python3 tools/game/bootstrap.py
       - name: Lint and test
