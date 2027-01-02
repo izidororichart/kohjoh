@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenAI <noreply@openai.com>
+Date: Fri, 2 Jan 2027 00:10:00 -0300
+Subject: [PATCH] sprite: reset battle layout offsets when reusing pooled sprites
+
+The sprite pool reuses Sprite instances. Sprite_Init clears the structure
+only when the list is created, while Sprite_CreateAffine does not reset the
+3DS-only wide HP offsets. A sprite reused during a party switch can therefore
+inherit the previous HP gauge's horizontal/vertical displacement.
+
+Reset both layout offsets whenever a sprite is allocated. HP bar creation
+continues to assign its own offsets explicitly.
+
+---
+ src/sprite.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/sprite.c b/src/sprite.c
+--- a/src/sprite.c
++++ b/src/sprite.c
+@@ -623,6 +623,10 @@ Sprite *Sprite_CreateAffine(const SpriteTemplate *template) {
+     sprite->spriteList = template->spriteList;
+     sprite->animationNo = 0;
+     sprite->matrix = template->position;
++#ifdef SDK_PORT_3DS
++    sprite->wideHpOffset = 0;
++    sprite->wideHpOffsetY = 0;
++#endif
+     sprite->scale = template->scale;
+     sprite->rotation = template->rotation;
+     sprite->type = template->whichScreen;
+--
+2.56.0
