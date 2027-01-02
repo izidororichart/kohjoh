@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenAI <noreply@openai.com>
+Date: Fri, 2 Jan 2027 00:12:00 -0300
+Subject: [PATCH] battle: nudge enemy attack emitters right and up
+
+The enemy-side ThunderShock effect is still slightly left and low relative
+to the adjusted battler position. Move only enemy-side particle emitters an
+additional two DS pixels right and up; player-side emitters are unchanged.
+
+---
+ src/battle/battle_anim_battler_util.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/battle/battle_anim_battler_util.c b/src/battle/battle_anim_battler_util.c
+--- a/src/battle/battle_anim_battler_util.c
++++ b/src/battle/battle_anim_battler_util.c
+@@ -125,8 +125,8 @@ static void BattleAnimUtil_GetEmitterPosition(int battlerType, VecFx32 *pos, int unused, int perspective, int kind) {
+     if (battlerType < 6) {
+         const BOOL isEnemy = (battlerType & BATTLER_TYPE_IS_ENEMY) != 0;
+-        const int offsetX = isEnemy ? 9 : -9;
+-        const int offsetY = isEnemy ? -12 : 18;
++        const int offsetX = isEnemy ? 11 : -9;
++        const int offsetY = isEnemy ? -14 : 18;
+         pos->x -= offsetX * KJ_BATTLE_ANIM_EMITTER_PIXEL;
+         pos->y -= offsetY * KJ_BATTLE_ANIM_EMITTER_PIXEL;
+     }
+--
+2.56.0
