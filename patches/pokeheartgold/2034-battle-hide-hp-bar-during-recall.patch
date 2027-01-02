@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenAI <noreply@openai.com>
+Date: Sat, 2 Jan 2027 10:50:00 -0300
+Subject: [PATCH] battle: hide the outgoing HP bar while recalling a Pokemon
+
+The recall task shrinks and removes the outgoing Pokemon picture, but does
+not disable its HP bar. Hide that battler's bar when recall begins; the
+normal healthbar slide-in command for the replacement Pokemon enables it
+again after the send-out sequence.
+
+---
+ src/battle/battle_controller_opponent.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/battle/battle_controller_opponent.c b/src/battle/battle_controller_opponent.c
+--- a/src/battle/battle_controller_opponent.c
++++ b/src/battle/battle_controller_opponent.c
+@@ -2083,6 +2083,7 @@ static void OpponentData_RecallPokemon(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketRecallPokemon *packet) {
+     work->ball = packet->ball;
+     work->isSubstitute = packet->isSubstitute;
+     work->selectedMonIndex = packet->selectedMonIndex;
++    BattleHpBar_SetEnabled(&opponentData->hpBar, FALSE);
+ 
+     for (i = 0; i < BATTLER_MAX; i++) {
+         work->animData.species[i] = packet->allSpecies[i];
+-- 
+2.56.0
